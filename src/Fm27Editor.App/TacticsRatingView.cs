@@ -70,7 +70,7 @@ public sealed partial class MainWindow
         var clubs = all.GroupBy(p => p.Club!.Address).Select(g => new ScoutClub(g.First().ClubName, g.First())).OrderBy(c => c.Name).ToArray();
         var squads = all.GroupBy(p => p.Club!.Address).ToDictionary(g => g.Key, g => (IReadOnlyList<PlayerRecord>)g.ToArray());
 
-        (Control Panel, Func<ScoutClub?> Club, Func<ScoutFormation> Formation, Func<TacticalStyle> Style, Action<Action> OnChange) Side(string title)
+        (Control Panel, Func<ScoutClub?> Club, Func<ScoutFormation> Formation, Func<TacticalStyle> Style, Action<Action> OnChange, Action<string, TacticalStyle> Set) Side()
         {
             var club = new AutoCompleteBox { ItemsSource = clubs, Watermark = "Gõ tên CLB…", FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 1, MinWidth = 240 };
             var formation = new ComboBox { ItemsSource = ScoutFormations.All.Select(f => f.Name).ToArray(), SelectedIndex = 0, MinWidth = 140 };
@@ -79,10 +79,11 @@ public sealed partial class MainWindow
             var panel = new StackPanel { Spacing = 6, Children = {
                 new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { ScoutField("CLB", club), ScoutField("Sơ đồ", formation), ScoutField("Lối chơi", style) } } } };
             return (panel, () => club.SelectedItem as ScoutClub, () => ScoutFormations.All.Single(f => f.Name == (string)formation.SelectedItem!), () => (TacticalStyle)style.SelectedItem!,
-                changed => { club.SelectionChanged += (_, _) => changed(); formation.SelectionChanged += (_, _) => changed(); style.SelectionChanged += (_, _) => changed(); });
+                changed => { club.SelectionChanged += (_, _) => changed(); formation.SelectionChanged += (_, _) => changed(); style.SelectionChanged += (_, _) => changed(); },
+                (name, s) => { formation.SelectedItem = name; style.SelectedItem = s; });
         }
-        var mine = Side("Đội của bạn");
-        var rival = Side("Đối thủ / đội so sánh");
+        var mine = Side();
+        var rival = Side();
         var result = new ContentControl();
 
         Control Bar(string label, double mineValue, double? rivalValue)
@@ -165,6 +166,7 @@ public sealed partial class MainWindow
         return new StackPanel { Spacing = 14, Margin = new Thickness(0, 10), Children = {
             ScreenLayout.Heading("Tactics Rating", "Chấm điểm đội hình theo sơ đồ và lối chơi, so với đối thủ hoặc bất kỳ đội nào trong save."),
             new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 380, Gap = 14, Children = { ConceptUi.Card("Đội của bạn", ScreenLayout.Inset(mine.Panel)), ConceptUi.Card("Đội so sánh", ScreenLayout.Inset(rival.Panel)) } },
-            result } };
+            result,
+            CommunityTacticsPanel((formation, style) => mine.Set(formation, style)) } };
     }
 }

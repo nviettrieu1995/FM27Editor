@@ -1,0 +1,40 @@
+rules_version = '2';
+
+// Shared tactics for FM27Editor-Shinryo. Anyone can read; signed-in (anonymous) users can post and comment with a
+// nickname; only the author can delete. Lengths match CommunityLimits in the app. Nothing can be edited after posting.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function own() { return request.resource.data.authorUid == request.auth.uid; }
+
+    match /tactics/{tacticId} {
+      allow read: if true;
+      allow create: if signedIn() && own()
+        && request.resource.data.keys().hasOnly(['nickname', 'title', 'formation', 'style', 'description', 'fmf', 'fmfName', 'authorUid', 'createdAt'])
+        && request.resource.data.keys().hasAll(['nickname', 'title', 'formation', 'style', 'description', 'authorUid', 'createdAt'])
+        && text(request.resource.data.nickname, 24)
+        && text(request.resource.data.title, 60)
+        && text(request.resource.data.formation, 16)
+        && text(request.resource.data.style, 20)
+        && request.resource.data.description is string && request.resource.data.description.size() <= 1000
+        && (!('fmf' in request.resource.data) || (request.resource.data.fmf is string && request.resource.data.fmf.size() <= 700000))
+        && (!('fmfName' in request.resource.data) || text(request.resource.data.fmfName, 120))
+        && request.resource.data.createdAt == request.time;
+      allow delete: if signedIn() && resource.data.authorUid == request.auth.uid;
+      allow update: if false;
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if signedIn() && own()
+          && request.resource.data.keys().hasOnly(['nickname', 'text', 'kind', 'authorUid', 'createdAt'])
+          && text(request.resource.data.nickname, 24)
+          && text(request.resource.data.text, 1000)
+          && request.resource.data.kind in ['comment', 'rating']
+          && request.resource.data.createdAt == request.time;
+        allow delete: if signedIn() && resource.data.authorUid == request.auth.uid;
+        allow update: if false;
+      }
+    }
+  }
+}
