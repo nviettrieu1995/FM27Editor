@@ -61,6 +61,13 @@ public class LiveScreenshotTests
                 { navigate.Invoke(main, [section]); Shot(file); }
                 var show = typeof(MainWindow).GetMethod("ShowModule", Private)!;
                 show.Invoke(main, ["Squad Builder"]); Shot("08-squad-builder.png");
+                if (Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main).OfType<Button>().FirstOrDefault(b => b.Content is string s && (s.StartsWith("Auto-pick") || s.StartsWith("Tự xếp"))) is { } autoPick)
+                {
+                    if (Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main).OfType<Button>().FirstOrDefault(b => b.Content is string s && (s == "My team" || s == "Đội của tôi")) is { } mine)
+                    { mine.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); AvaloniaTestThread.RunJobs(); }
+                    if (Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main).OfType<AutoCompleteBox>().FirstOrDefault() is { } clubBox)
+                    { clubBox.Text = "Milan"; clubBox.SelectedItem = (clubBox.ItemsSource ?? Array.Empty<object>()).Cast<object>().FirstOrDefault(o => o.ToString() == "Milan"); AvaloniaTestThread.RunJobs(); }
+                    autoPick.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Shot("08b-squad-builder-filled.png"); }
                 show.Invoke(main, ["Tactics Rating"]); Shot("09-tactics-rating.png");
                 if (Environment.GetEnvironmentVariable("FM27_QA_ALL") == "1")
                 {

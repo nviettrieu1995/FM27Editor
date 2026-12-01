@@ -201,8 +201,9 @@ public sealed partial class MainWindow
         ScoutColumn(table, Loc.T("Player", "Cầu thủ"), "Name", 145); ScoutColumn(table, Loc.T("Grade", "Hạng"), "Grade", 50); ScoutColumn(table, Loc.T("Score", "Điểm"), "Score", 70);
         ScoutColumn(table, "CA", "CA", 55); ScoutColumn(table, "PA", "PA", 55); ScoutColumn(table, Loc.T("Age", "Tuổi"), "Age", 45);
         table.Columns[0].Width = new DataGridLength(1, DataGridLengthUnitType.Star);
-        var candidateHint = ScoutText(Loc.T("Click a position on the pitch to find candidates in the chosen data pool.", "Bấm một vị trí trên sân để tìm ứng viên trong nguồn dữ liệu đã chọn."));
-        candidateHint.HorizontalAlignment = HorizontalAlignment.Center; candidateHint.VerticalAlignment = VerticalAlignment.Center; candidateHint.Margin = new Thickness(24); candidateHint.MaxWidth = 380; candidateHint.IsHitTestVisible = false;
+        var candidateHint = ScoutText(Loc.T("Click a position on the pitch\nto find candidates in the chosen data pool.", "Bấm một vị trí trên sân\nđể tìm ứng viên trong nguồn dữ liệu đã chọn."));
+        candidateHint.TextAlignment = Avalonia.Media.TextAlignment.Center;
+        candidateHint.HorizontalAlignment = HorizontalAlignment.Center; candidateHint.VerticalAlignment = VerticalAlignment.Center; candidateHint.Margin = new Thickness(24); candidateHint.MaxWidth = 460; candidateHint.IsHitTestVisible = false;
         table.PropertyChanged += (_, change) => { if (change.Property == DataGrid.ItemsSourceProperty) candidateHint.IsVisible = table.ItemsSource is not System.Collections.IEnumerable items || !items.Cast<object>().Any(); };
         var nameFilter = new TextBox { Watermark = Loc.T("Player or club name…", "Tên cầu thủ hoặc CLB…"), MinWidth = 180 };
         NumericUpDown Limit(string hint) => new() { Minimum = 1, Maximum = 200, Value = null, Watermark = hint, Width = 72, ShowButtonSpinner = false, FormatString = "0", HorizontalContentAlignment = HorizontalAlignment.Center };
@@ -260,23 +261,42 @@ public sealed partial class MainWindow
                     PlayerPosition.MidfielderLeft => "LM", PlayerPosition.MidfielderRight => "RM", PlayerPosition.MidfielderCentral => "CM",
                     PlayerPosition.AttackingMidLeft => "LW", PlayerPosition.AttackingMidRight => "RW", PlayerPosition.AttackingMidCentral => "AM", _ => "ST",
                 };
-                string label = shortPosition;
+                // Token hierarchy: face, then the name (primary), then role and grade (secondary).
+                var token = new StackPanel { Spacing = 1, HorizontalAlignment = HorizontalAlignment.Center };
+                TextBlock Line(string text, double size, bool strong, Avalonia.Media.IBrush brush) => new()
+                {
+                    Text = text, FontSize = size, FontWeight = strong ? Avalonia.Media.FontWeight.SemiBold : Avalonia.Media.FontWeight.Normal, Foreground = brush,
+                    TextAlignment = Avalonia.Media.TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+                };
                 if (assignments.TryGetValue(slot.Id, out var picked))
                 {
                     var rating = TacticalScout.Rate(picked.Player, picked.Role, slot.Position, Style());
                     string name = picked.Player.LastName ?? picked.Player.DisplayName;
-                    if (name.Length > 12) name = name[..11] + "…";
-                    label = $"{name}\n{picked.Role.Code}\n{rating.Grade} {rating.Score:0}";
+                    var face = graphics.Image("person", picked.Player.Id, 34);
+                    string initials = string.Concat((picked.Player.DisplayName ?? "?").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+                    var avatar = new Grid { Width = 34, Height = 34, HorizontalAlignment = HorizontalAlignment.Center };
+                    avatar.Children.Add(new Border { CornerRadius = new CornerRadius(17), Background = UiKit.Brush("#2B3A48"), BorderBrush = UiKit.Brush("#5B6B7A"), BorderThickness = new Thickness(1),
+                        Child = new TextBlock { Text = initials, FontSize = 11.5, FontWeight = Avalonia.Media.FontWeight.SemiBold, Foreground = UiKit.TextSecondary, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                        IsVisible = !face.IsVisible });
+                    avatar.Children.Add(new Border { CornerRadius = new CornerRadius(17), ClipToBounds = true, Child = face });
+                    token.Children.Add(avatar);
+                    token.Children.Add(Line(name, 12.5, true, UiKit.TextPrimary));
+                    token.Children.Add(Line($"{picked.Role.Code} · {rating.Grade} {rating.Score:0}", 10.5, false, UiKit.TextMuted));
                 }
-                else label = $"{shortPosition}\n{slot.RoleCode}";
+                else
+                {
+                    token.Children.Add(Line(shortPosition, 13, true, UiKit.TextPrimary));
+                    token.Children.Add(Line(slot.RoleCode, 10.5, false, UiKit.TextMuted));
+                }
                 double nearest = Formation().Slots.Where(s => s.Id != slot.Id && Math.Abs(s.Y - slot.Y) < .08)
                     .Select(s => Math.Abs(s.X - slot.X)).DefaultIfEmpty(1).Min();
-                double slotWidth = Math.Min(86, nearest * fieldWidth - 8);
-                var slotText = ScoutText(label); slotText.TextAlignment = Avalonia.Media.TextAlignment.Center;
-                var button = new Button { Content = slotText, Width = slotWidth, Height = 58, Margin = new Thickness(0), Padding = new Thickness(3), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(active?.Id == slot.Id ? 2 : 1), BorderBrush = UiKit.Brush(active?.Id == slot.Id ? "#BB7EFF" : "#4A5865"), Background = active?.Id == slot.Id ? ConceptUi.Active : ConceptUi.Surface("#26313C", "#14212A") };
+                double slotWidth = Math.Min(96, nearest * fieldWidth - 8);
+                bool filled = assignments.ContainsKey(slot.Id);
+                double slotHeight = filled ? 76 : 50;
+                var button = new Button { Content = token, Width = slotWidth, Height = slotHeight, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0), Padding = new Thickness(3), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(active?.Id == slot.Id ? 2 : 1), BorderBrush = UiKit.Brush(active?.Id == slot.Id ? "#BB7EFF" : "#4A5865"), Background = active?.Id == slot.Id ? ConceptUi.Active : ConceptUi.Surface("#26313C", "#14212A") };
                 ToolTip.SetTip(button, assignments.TryGetValue(slot.Id, out var full) ? full.Player.DisplayName : slot.Position.ToString());
                 Canvas.SetLeft(button, Math.Clamp(slot.X * fieldWidth - slotWidth / 2, 2, fieldWidth - slotWidth - 2));
-                Canvas.SetTop(button, Math.Clamp(slot.Y * fieldHeight - 29, 2, fieldHeight - 60));
+                Canvas.SetTop(button, Math.Clamp(slot.Y * fieldHeight - slotHeight / 2, 2, fieldHeight - slotHeight - 2));
                 button.Click += (_, _) =>
                 {
                     active = slot;
