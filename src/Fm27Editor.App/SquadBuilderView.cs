@@ -218,7 +218,7 @@ public sealed partial class MainWindow
         scoutPage.Children.Add(split);
         var teamReport = ScoutText("");
         var autoFill = new Button { Content = Loc.T("Auto-pick strongest XI", "Tự xếp đội hình mạnh nhất") };
-        var toRating = new Button { Content = Loc.T("Compare with a rival (Tactics Rating)", "So với đối thủ (Chấm chiến thuật)") };
+        var toRating = new Button { Content = Loc.T("Compare with a rival (Tactics Rating)", "So với đối thủ (Đánh giá chiến thuật)") };
         pitchColumn.Children.Insert(0, new WrapPanel { Children = { autoFill, toRating } });
         var lineScores = new ContentControl();
         var upgrades = new ContentControl();

@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         (() => tourLoadTarget, Loc.T("Load Game", "Tải dữ liệu Game"),
             Loc.T("Open Football Manager 27, load the save you want to edit, then press this button. The editor reads straight from the running game; no file import needed.", "Mở Football Manager 27, vào save muốn sửa rồi bấm nút này. Editor đọc thẳng từ game đang chạy, không cần nhập file.")),
         (() => moduleBar, Loc.T("Main areas", "Các khu vực chính"),
-            Loc.T("Players, Clubs, Nations and Competitions to view and edit data. Squad Builder finds people for each position; Tactics Rating scores your lineup and compares it with a rival.", "Cầu thủ, CLB, Quốc gia, Giải đấu để xem và sửa dữ liệu. Xếp đội hình tìm người cho từng vị trí; Chấm chiến thuật chấm điểm đội hình và so với đối thủ.")),
+            Loc.T("Players, Clubs, Nations and Competitions to view and edit data. Squad Builder finds people for each position; Tactics Rating scores your lineup and compares it with a rival.", "Cầu thủ, CLB, Quốc gia, Giải đấu để xem và sửa dữ liệu. Xếp đội hình tìm người cho từng vị trí; Đánh giá chiến thuật chấm điểm đội hình và so với đối thủ.")),
         (() => search, Loc.T("Quick search and filters", "Tìm và lọc nhanh"),
             Loc.T("Type a name, club or nationality in any order. Shortcuts work too, e.g. st u21 ca>140 arsenal. The row below filters by nationality, club, position, age, CA, PA.", "Gõ tên, CLB hay quốc tịch theo thứ tự nào cũng được. Gõ tắt cũng hiểu, ví dụ: st u21 ca>140 arsenal. Hàng bên dưới lọc theo quốc tịch, CLB, vị trí, tuổi, CA, PA.")),
         (() => tourSaveTarget, Loc.T("Save changes to the game", "Lưu thay đổi vào game"),
