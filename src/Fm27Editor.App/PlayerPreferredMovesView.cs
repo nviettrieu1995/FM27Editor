@@ -8,7 +8,7 @@ namespace Fm27Editor.App;
 
 public sealed partial class MainWindow
 {
-    internal static readonly string[] TraitStatusFilters = [Loc.T("All", "Tất cả"), Loc.T("Owned", "Đang có"), Loc.T("Not owned", "Chưa có"), Loc.T("Suggested", "Nên học"), Loc.T("Should remove", "Nên bỏ"), Loc.T("Conflicts", "Xung đột")];
+    internal static string[] TraitStatusFilters => [Loc.T("All", "Tất cả"), Loc.T("Owned", "Đang có"), Loc.T("Not owned", "Chưa có"), Loc.T("Suggested", "Nên học"), Loc.T("Should remove", "Nên bỏ"), Loc.T("Conflicts", "Xung đột")];
     static (string Text, string Tone) VerdictTag(TraitVerdict verdict) => verdict switch
     {
         TraitVerdict.Recommended => (Loc.T("Suggested", "Nên học"), "#4ADE80"),

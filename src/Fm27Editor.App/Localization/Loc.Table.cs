@@ -6,6 +6,7 @@ public static partial class Loc
     {
         // Language & Settings
         ["Settings"] = "Cài đặt",
+        ["Wonderkid Academy"] = "Lò đào tạo thần đồng",
         ["Date format"] = "Định dạng ngày",
         ["Currency"] = "Đơn vị tiền tệ",
         ["Language"] = "Ngôn ngữ",

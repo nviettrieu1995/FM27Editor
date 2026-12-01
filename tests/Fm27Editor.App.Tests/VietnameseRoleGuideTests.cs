@@ -22,3 +22,19 @@ public sealed class VietnameseRoleGuideTests : IDisposable
         Assert.DoesNotContain("Key attributes", text);
     }
 }
+
+public sealed class LanguageSwitchTests : IDisposable
+{
+    public void Dispose() => LanguageSetting.Set(AppLanguage.English);
+
+    [Fact]
+    public void SharedLabelListsFollowALanguageSwitchMadeAfterFirstUse()
+    {
+        LanguageSetting.Set(AppLanguage.English);
+        Assert.Equal("Overview", MainWindow.InformationPages[0]);
+        Assert.Equal("All", MainWindow.TraitStatusFilters[0]);
+        LanguageSetting.Set(AppLanguage.Vietnamese);
+        Assert.NotEqual("Overview", MainWindow.InformationPages[0]);
+        Assert.NotEqual("All", MainWindow.TraitStatusFilters[0]);
+    }
+}

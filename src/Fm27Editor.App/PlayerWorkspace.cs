@@ -75,7 +75,7 @@ public sealed partial class MainWindow
     }
 
     readonly Dictionary<ulong, int> informationPage = [];
-    internal static readonly string[] InformationPages = [Loc.T("Overview", "Tổng quan"), Loc.T("Abilities & Attributes", "Năng lực & Chỉ số"), Loc.T("Preferred moves", "Thói quen thi đấu"), Loc.T("Match status", "Tình trạng thi đấu"), Loc.T("Profile & Relationships", "Hồ sơ & Quan hệ"), Loc.T("Contract & Transfers", "Hợp đồng & Chuyển nhượng")];
+    internal static string[] InformationPages => [Loc.T("Overview", "Tổng quan"), Loc.T("Abilities & Attributes", "Năng lực & Chỉ số"), Loc.T("Preferred moves", "Thói quen thi đấu"), Loc.T("Match status", "Tình trạng thi đấu"), Loc.T("Profile & Relationships", "Hồ sơ & Quan hệ"), Loc.T("Contract & Transfers", "Hợp đồng & Chuyển nhượng")];
     internal static string[] InformationPath(string key) => key switch
     {
         "Attributes" or "Make Wonderkid" => ["Ability", "Attributes"], "Positions" => ["Ability", "Positions"], "Hidden" => ["Ability", "Hidden"],
