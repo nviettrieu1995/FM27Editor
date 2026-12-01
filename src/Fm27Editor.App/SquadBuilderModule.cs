@@ -16,6 +16,17 @@ public sealed partial class MainWindow
         return current.Length > 0 ? current : backend.Data?.Players ?? [];
     }
 
+    /// <summary>A lineup handed over from Tactics Rating: club, formation, style and slot assignments.</summary>
+    internal sealed record SquadPreset(PlayerRecord Club, string Formation, TacticalStyle Style, IReadOnlyDictionary<string, (PlayerRecord Player, RoleDefinition Role)> Assignments);
+    SquadPreset? pendingSquadPreset;
+
+    void OpenInSquadBuilder(SquadPreset preset)
+    {
+        pendingSquadPreset = preset;
+        squadBuilderModule.Content = null;
+        ShowModule("Squad Builder");
+    }
+
     void EnsureSquadBuilderModule()
     {
         if (squadBuilderModule.Content is not null && ReferenceEquals(rows, squadBuilderRows) && ReferenceEquals(backend.Data, squadBuilderLoadedData)) return;

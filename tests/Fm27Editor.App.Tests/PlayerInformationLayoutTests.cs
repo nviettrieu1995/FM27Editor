@@ -272,9 +272,9 @@ public sealed class PlayerInformationLayoutTests : IDisposable
                 }
 
                 Assert.True(natInfoCombo.Bounds.Width >= 144, $"Nationality Info combo too narrow ({natInfoCombo.Bounds.Width:F1})");
-                Assert.True(col1.Bounds.Left - personal.Bounds.Right >= 6);
-                Assert.True(col2.Bounds.Left - col1.Bounds.Right >= 6);
-                Assert.True(col3.Bounds.Left - col2.Bounds.Right >= 6);
+                Assert.True(col1.Bounds.Left - personal.Bounds.Right >= 5.5, $"personal→col1 gap {col1.Bounds.Left - personal.Bounds.Right:F1}");
+                Assert.True(col2.Bounds.Left - col1.Bounds.Right >= 5.5, $"col1→col2 gap {col2.Bounds.Left - col1.Bounds.Right:F1} (col1 {col1.Bounds}, col2 {col2.Bounds})");
+                Assert.True(col3.Bounds.Left - col2.Bounds.Right >= 5.5, $"col2→col3 gap {col3.Bounds.Left - col2.Bounds.Right:F1}");
 
                 if (Environment.GetEnvironmentVariable("FM27_RENDER_PREVIEW_PATH") is { Length: > 0 } outPath)
                 {

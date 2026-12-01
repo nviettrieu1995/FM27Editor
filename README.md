@@ -1,5 +1,17 @@
 > **FM27Editor-Shinryo** is a modified version (fork) of [Football Manager 27 Editor](https://github.com/Jackhamerp24/Football-Manager-27-Editor) by its original authors, distributed under the same GPL-3.0-or-later licence (see [LICENSE](LICENSE)). Modified by Shinryo, December 2026: redesigned desktop UI/UX, scouting report, role and style comparison, trait advice, ability generator, Tactics Rating and first-run tour. All changes are listed in [releases/1.5.7.md](releases/1.5.7.md); Vietnamese notes in [README-CUSTOM-VI.md](README-CUSTOM-VI.md). The original project's README follows unchanged.
 
+## What this fork adds
+
+Screens below are from a live save (read-only), captured by the app's own tests.
+
+| | |
+|---|---|
+| **Tactics Rating** – best XI for any formation and style, line-by-line duel against another club, best-fitting styles and formations, backups per slot, and shared community tactics. | <img src="docs/images/screenshots/tactics-rating.png" width="480"> |
+| **Squad Builder** – auto-fill the strongest XI, line scores, weakest slot, and upgrade targets from the whole save; open the lineup from Tactics Rating to tweak it. | <img src="docs/images/screenshots/squad-builder.png" width="480"> |
+| **Scout report** – role comparison across every playable position, weakest attribute per role, trait suggestions, style fit, CA rank and similar players. | <img src="docs/images/screenshots/scout-report.png" width="480"> |
+
+Also: redesigned player overview and attributes, ability generator with legend presets (1950 onward), smarter search shortcuts (`st u21 ca>150`), first-run tour, and per-trait advice.
+
 <p align="center"><img src="docs/images/icon.png" alt="Football Manager 27 Editor" width="160"></p>
 
 # Football Manager 27 Editor

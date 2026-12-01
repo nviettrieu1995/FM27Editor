@@ -34,6 +34,8 @@ public class TacticsRatingTests
         var score = MainWindow.RateTactics(squad, formation, TacticalStyle.Balanced);
         Assert.All(score.Picks, p => Assert.NotNull(p.Player));
         Assert.All(score.Picks, p => Assert.NotNull(p.Backup));
+        var starters = score.Picks.Select(p => p.Player!.Address).ToHashSet();
+        Assert.All(score.Picks, p => Assert.DoesNotContain(p.BackupPlayer!.Address, starters));
         Assert.Equal(score.Overall, score.Picks.Average(p => p.Score), 6);
     }
 }

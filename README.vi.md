@@ -1,3 +1,17 @@
+> **FM27Editor-Shinryo** là bản chỉnh sửa (fork) của [Football Manager 27 Editor](https://github.com/Jackhamerp24/Football-Manager-27-Editor) của các tác giả gốc, phát hành theo cùng giấy phép GPL-3.0-or-later (xem [LICENSE](LICENSE)). Danh sách thay đổi: [releases/1.5.7.md](releases/1.5.7.md), ghi chú tiếng Việt: [README-CUSTOM-VI.md](README-CUSTOM-VI.md).
+
+## Bản fork này có gì khác
+
+Ảnh chụp từ save thật (chỉ đọc), do chính bộ test của app chụp lại.
+
+| | |
+|---|---|
+| **Tactics Rating** – đội hình mạnh nhất theo sơ đồ và lối chơi, đối đầu từng khu vực với CLB khác, lối chơi và sơ đồ hợp nhất, dự bị từng vị trí, chiến thuật cộng đồng. | <img src="docs/images/screenshots/tactics-rating.png" width="480"> |
+| **Squad Builder** – tự xếp đội hình mạnh nhất, điểm từng tuyến, vị trí yếu nhất và gợi ý tăng cường từ toàn bộ save; mở đội hình từ Tactics Rating để chỉnh tay. | <img src="docs/images/screenshots/squad-builder.png" width="480"> |
+| **Báo cáo tuyển trạch** – so sánh mọi vai trò cầu thủ chơi được, điểm yếu nhất từng vai trò, traits nên bổ sung, độ hợp lối chơi, xếp hạng CA và cầu thủ tương đồng. | <img src="docs/images/screenshots/scout-report.png" width="480"> |
+
+Ngoài ra: giao diện tổng quan và thuộc tính mới, tạo chỉ số kèm mẫu huyền thoại (từ 1950), tìm kiếm thông minh (`st u21 ca>150`), hướng dẫn lần đầu và gợi ý từng trait.
+
 <p align="center"><img src="docs/images/icon.png" alt="Football Manager 27 Editor" width="160"></p>
 
 # Football Manager 27 Editor

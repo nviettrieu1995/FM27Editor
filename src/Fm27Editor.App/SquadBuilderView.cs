@@ -174,12 +174,10 @@ public sealed partial class MainWindow
         };
         var scoutPage = new StackPanel { Spacing = 10 };
         var youthPage = new StackPanel { Spacing = 10 };
-        var duelPage = new StackPanel { Spacing = 10 };
         var pages = new TabControl { SelectedIndex = 0, ItemsSource = new[]
         {
             new TabItem { Header = "Scout vị trí", Content = scoutPage },
             new TabItem { Header = "Đội trẻ", Content = youthPage },
-            new TabItem { Header = "Đối thủ kế tiếp", Content = duelPage },
         } };
         Grid.SetColumn(pages, 1); workspace.Children.Add(pages);
         void ArrangeWorkspace()
@@ -218,7 +216,14 @@ public sealed partial class MainWindow
         var open = new Button { Content = "Mở hồ sơ", IsEnabled = false };
         right.Children.Add(new WrapPanel { Children = { assign, remove, open, cancel } });
         scoutPage.Children.Add(split);
-        var teamReport = ScoutText(""); pitchColumn.Children.Add(ConceptUi.Card("Đánh giá đội hình mô phỏng", ScreenLayout.Inset(teamReport)));
+        var teamReport = ScoutText("");
+        var autoFill = new Button { Content = "Tự xếp đội hình mạnh nhất" };
+        var toRating = new Button { Content = "So với đối thủ (Tactics Rating)" };
+        pitchColumn.Children.Insert(0, new WrapPanel { Children = { autoFill, toRating } });
+        var lineScores = new ContentControl();
+        var upgrades = new ContentControl();
+        var suggest = new Button { Content = "Gợi ý tăng cường vị trí yếu", IsEnabled = false };
+        pitchColumn.Children.Add(ConceptUi.Card("Đánh giá đội hình mô phỏng", ScreenLayout.Inset(new StackPanel { Spacing = 10, Children = { teamReport, lineScores, suggest, upgrades } })));
         void ArrangeScout()
         {
             bool wide = split.Bounds.Width >= 680;
@@ -284,7 +289,30 @@ public sealed partial class MainWindow
             pitchHost.Content = pitch;
             remove.IsEnabled = active is not null && assignments.ContainsKey(active.Id);
             var ratings = Formation().Slots.Where(s => assignments.ContainsKey(s.Id)).Select(s => TacticalScout.Rate(assignments[s.Id].Player, assignments[s.Id].Role, s.Position, Style()).Score).ToArray();
-            teamReport.Text = ratings.Length == 0 ? "Đội hình mô phỏng: 0/11" : $"Đã xếp {ratings.Length}/11 | Điểm trung bình vị trí đã xếp: {ratings.Average():0.0} ({TacticalScout.Grade(ratings.Average())})";
+            var placed = Formation().Slots.Where(s => assignments.ContainsKey(s.Id)).Select(s => (Slot: s, Score: TacticalScout.Rate(assignments[s.Id].Player, assignments[s.Id].Role, s.Position, Style()).Score)).ToArray();
+            var lines = new StackPanel { Spacing = 4 };
+            foreach (var (code, title) in new[] { ("D", "Phòng ngự"), ("M", "Tuyến giữa"), ("A", "Tấn công") })
+            {
+                var inLine = placed.Where(x => Line(x.Slot.Position) == code).ToArray();
+                if (inLine.Length == 0) continue;
+                double avg = inLine.Average(x => x.Score);
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("90,*,44"), ColumnSpacing = 8 };
+                row.Children.Add(new TextBlock { Text = title, FontSize = 12.5, Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center });
+                var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = avg, Height = 8, VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = UiKit.Brush(avg >= 75 ? "#4ADE80" : avg >= 55 ? "#FACC15" : "#F87171") };
+                Grid.SetColumn(bar, 1); row.Children.Add(bar);
+                var value = new TextBlock { Text = $"{avg:0}", FontSize = 12.5, FontWeight = Avalonia.Media.FontWeight.SemiBold, Foreground = UiKit.TextPrimary, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(value, 2); row.Children.Add(value);
+                lines.Children.Add(row);
+            }
+            if (placed.Length > 0)
+            {
+                var weakest = placed.OrderBy(x => x.Score).First();
+                lines.Children.Add(ScoutText($"Vị trí yếu nhất: {weakest.Slot.RoleCode} · {assignments[weakest.Slot.Id].Player.DisplayName} ({weakest.Score:0})"));
+            }
+            lineScores.Content = lines;
+            suggest.IsEnabled = placed.Length > 0;
+            teamReport.Text = ratings.Length == 0 ? "Đội hình mô phỏng: 0/11. Bấm Tự xếp đội hình mạnh nhất hoặc chọn từng vị trí." : $"Đã xếp {ratings.Length}/11 | Điểm trung bình vị trí đã xếp: {ratings.Average():0.0} ({TacticalScout.Grade(ratings.Average())})";
             if (ratings.Length == 11 && assignments.Values.Count(a => a.Role.Primary.Contains(PlayerAttribute.Vision)) == 0) teamReport.Text += " | Thiếu người sáng tạo.";
             if (ratings.Length == 11 && assignments.Values.Count(a => a.Role.Code.EndsWith("(D)", StringComparison.Ordinal)) < 3) teamReport.Text += " | Ít nhiệm vụ phòng ngự; kiểm tra bọc lót.";
         }
@@ -340,45 +368,53 @@ public sealed partial class MainWindow
         open.Click += (_, _) => { if (table.SelectedItem is ScoutCandidate c) OpenPlayerFromSquad(c.Player); };
         cancel.Click += (_, _) => search?.Cancel();
         root.DetachedFromVisualTree += (_, _) => { search?.Cancel(); ++version; ++tacticsVersion; read.IsEnabled = true; };
-        var opponent = new ComboBox { ItemsSource = ScoutFormations.All.Select(f => f.Name).ToArray(), Width = 120 };
-        var opponentStyle = new ComboBox { ItemsSource = Enum.GetValues<TacticalStyle>(), Width = 150 };
-        ScreenLayout.ScoutPicker(opponentStyle);
-        var duel = ScoutText("Chọn sơ đồ và phong cách đối thủ để phân tích matchup nhập tay.");
-        var compare = new Button { Content = "Phân tích dual tactics" };
-        compare.Click += (_, _) =>
+        CancellationTokenSource? upgradeSearch = null;
+        autoFill.Click += (_, _) =>
         {
-            if (opponent.SelectedItem is not string other || opponentStyle.SelectedItem is not TacticalStyle os) return;
-            string advice = os switch
-            {
-                TacticalStyle.HighPress => "Cần First Touch, Composure và Passing để thoát pressing; bố trí điểm chuyền dự phòng.",
-                TacticalStyle.CounterAttack => "Giữ người bọc lót, kiểm tra Pace/Anticipation của trung vệ và khoảng trống sau hai cánh.",
-                TacticalStyle.Possession => "Kiểm tra Work Rate/Stamina, che đường chuyền trung lộ và tránh pressing rời rạc.",
-                _ => "Kiểm tra cân bằng các tuyến và các cặp vai trò hỗ trợ nhau.",
-            };
-            duel.Text = $"{Formation().Name} / {Style()} vs {other} / {os}\n{advice}\nĐây là gợi ý cấu trúc; chưa có dữ liệu đối thủ kế tiếp hoặc mô phỏng kết quả trận.";
+            if (anchor is null) { teamReport.Text = "Chọn CLB (hoặc Đội của tôi) trước khi tự xếp."; return; }
+            var squad = all.Where(SameTeam).ToArray();
+            if (squad.Length == 0) { teamReport.Text = "CLB này chưa có cầu thủ trong dữ liệu đã tải."; return; }
+            var best = RateTactics(squad, Formation(), Style());
+            assignments.Clear(); upgrades.Content = null;
+            foreach (var pick in best.Picks) if (pick.Player is { } player) assignments[pick.Slot.Id] = (player, pick.Role);
+            Draw();
         };
-        duelPage.Children.Add(ScoutText("Lịch đấu và tactics của đối thủ kế tiếp chưa có reader đã xác minh. Chọn đối thủ và cấu hình để phân tích tay."));
-        duelPage.Children.Add(new WrapPanel { Children = { ScoutField("Sơ đồ đối thủ (nhập tay)", opponent), ScoutField("Phong cách đối thủ", opponentStyle), compare } });
-        duelPage.Children.Add(duel);
-        var opponentClub = new ComboBox { ItemsSource = clubs, MinWidth = 220, PlaceholderText = "Chọn CLB đối thủ" };
-        duelPage.Children.Insert(1, ScoutField("CLB đối thủ (nhập tay)", opponentClub));
-        var duelRoster = ScoutText(""); duelPage.Children.Add(duelRoster);
-        void ResetDuel() { duel.Text = "Cấu hình đã đổi. Chọn đủ sơ đồ/phong cách rồi phân tích lại."; duelRoster.Text = ""; }
-        opponent.SelectionChanged += (_, _) => ResetDuel();
-        opponentStyle.SelectionChanged += (_, _) => ResetDuel();
-        opponentClub.SelectionChanged += (_, _) => ResetDuel();
-        formation.SelectionChanged += (_, _) => ResetDuel();
-        style.SelectionChanged += (_, _) => ResetDuel();
-        compare.Click += (_, _) =>
+        toRating.Click += (_, _) => ShowModule("Tactics Rating");
+        suggest.Click += async (_, _) =>
         {
-            if (opponent.SelectedItem is not string || opponentStyle.SelectedItem is not TacticalStyle) { ResetDuel(); return; }
-            if (opponentClub.SelectedItem is not ScoutClub other || anchor is null) { duelRoster.Text = "Chọn CLB của bạn và CLB đối thủ để so sánh cầu thủ."; return; }
-            var ownPlayers = all.Where(SameTeam).ToArray();
-            var otherPlayers = all.Where(p => p.Club?.Address == other.Representative.Club?.Address).ToArray();
-            if (ownPlayers.Length == 0 || otherPlayers.Length == 0) { duelRoster.Text = "Chưa đủ dữ liệu đội hình hai CLB."; return; }
-            var demands = TacticalScout.Demands(opponentStyle.SelectedItem is TacticalStyle s ? s : TacticalStyle.Balanced);
-            duelRoster.Text = $"{anchor.ClubName} vs {other.Name}\n" + string.Join("\n", demands.Select(a => $"{a}: toàn bộ cầu thủ CLB {ownPlayers.Average(p => p.Attribute(a)):0.0} vs {otherPlayers.Average(p => p.Attribute(a)):0.0}")) +
-                "\nTrung bình toàn CLB, chưa có XI xuất phát hoặc dữ liệu chấn thương để khẳng định cặp đối đầu.";
+            upgradeSearch?.Cancel(); upgradeSearch = new(); var token = upgradeSearch.Token;
+            var formationNow = Formation(); var styleNow = Style();
+            var weak = formationNow.Slots.Where(x => assignments.ContainsKey(x.Id))
+                .Select(x => (Slot: x, Current: assignments[x.Id], Score: TacticalScout.Rate(assignments[x.Id].Player, assignments[x.Id].Role, x.Position, styleNow).Score))
+                .OrderBy(x => x.Score).Take(3).ToArray();
+            var taken = assignments.Values.Select(a => a.Player.Address).ToHashSet();
+            upgrades.Content = ScoutText("Đang tìm trong toàn bộ dữ liệu đã tải…"); suggest.IsEnabled = false;
+            try
+            {
+                var found = await Task.Run(() => weak.Select(w => (w.Slot, w.Current, w.Score, Options: all
+                    .Where(p => !taken.Contains(p.Address) && !SameTeam(p))
+                    .Select(p => { token.ThrowIfCancellationRequested(); return (Player: p, Score: TacticalScout.Rate(p, w.Current.Role, w.Slot.Position, styleNow).Score); })
+                    .Where(o => o.Score >= w.Score + 3).OrderByDescending(o => o.Score).Take(3).ToArray())).ToArray(), token);
+                var list = new StackPanel { Spacing = 8 };
+                foreach (var (slot, current, score, options) in found)
+                {
+                    list.Children.Add(new TextBlock { Text = $"{slot.RoleCode} · hiện tại {current.Player.DisplayName} ({score:0})", FontSize = 12.5, FontWeight = Avalonia.Media.FontWeight.SemiBold, Foreground = UiKit.TextPrimary });
+                    if (options.Length == 0) { list.Children.Add(ScoutText("Không có ai tốt hơn rõ rệt trong dữ liệu.")); continue; }
+                    foreach (var (player, value) in options)
+                    {
+                        var open = new Button { Content = $"{player.DisplayName} · {player.ClubName} · {player.Age?.ToString() ?? "?"} tuổi · {value:0} (+{value - score:0})",
+                            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, FontSize = 12 };
+                        ToolTip.SetTip(open, "Mở hồ sơ cầu thủ");
+                        open.Click += (_, _) => OpenPlayerFromSquad(player);
+                        list.Children.Add(open);
+                    }
+                }
+                list.Children.Add(ScoutText("Tìm ngoài CLB của bạn, cùng vai trò và lối chơi. Chưa tính giá chuyển nhượng hay khả năng ký."));
+                upgrades.Content = list;
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { upgrades.Content = ScoutText(UserMessage.For(ex)); }
+            finally { suggest.IsEnabled = assignments.Count > 0; }
         };
         var resetYouth = AttachYouthScout(youthPage, all, () => anchor, SameTeam, Style);
         style.SelectionChanged += (_, _) => resetYouth();
@@ -386,9 +422,17 @@ public sealed partial class MainWindow
         {
             anchor = (club.SelectedItem as ScoutClub)?.Representative;
             ++tacticsVersion; read.IsEnabled = true;
-            assignments.Clear(); live.Text = ""; ResetDuel(); resetYouth(); Draw(); await Rank();
+            assignments.Clear(); upgrades.Content = null; live.Text = ""; resetYouth(); Draw(); await Rank();
         };
         pitchHost.SizeChanged += (_, e) => { if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > .5) Draw(); };
+        if (pendingSquadPreset is { } preset)
+        {
+            pendingSquadPreset = null;
+            club.SelectedItem = clubs.FirstOrDefault(c => c.Representative.Club?.Address == preset.Club.Club?.Address);
+            formation.SelectedItem = preset.Formation; style.SelectedItem = preset.Style;
+            assignments.Clear();
+            foreach (var (slot, pick) in preset.Assignments) assignments[slot] = pick;
+        }
         Draw(); return root;
     }
 }

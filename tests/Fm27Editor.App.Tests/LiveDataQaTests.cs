@@ -68,6 +68,40 @@ public class LiveDataQaTests
     }
 
     [Fact]
+    public void SquadBuilderAutoFillsAndSuggestsUpgrades()
+    {
+        if (!Enabled) return;
+        Control? panel = null; Window? host = null; MainWindow? main = null;
+        static Button Find(Control root, string text) => root.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == text);
+        AvaloniaTestThread.Run(() =>
+        {
+            (main, _) = Load();
+            panel = (Control)typeof(MainWindow).GetMethod("SquadBuilderPanel", Private)!.Invoke(main, [null])!;
+            host = new Window { Width = 1600, Height = 1500, Content = new ScrollViewer { Content = panel } };
+            host.Show(); host.UpdateLayout();
+            Pick(panel.GetVisualDescendants().OfType<AutoCompleteBox>().First(), "Man Utd");
+            AvaloniaTestThread.RunJobs();
+            Find(panel, "Tự xếp đội hình mạnh nhất").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            AvaloniaTestThread.RunJobs(); host.UpdateLayout();
+            var texts = panel.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
+            Assert.Contains(texts, t => t.StartsWith("Đã xếp 11/11"));
+            Find(panel, "Gợi ý tăng cường vị trí yếu").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        });
+        try
+        {
+            bool done = false; var wait = Stopwatch.StartNew();
+            while (!done && wait.ElapsedMilliseconds < 30000)
+            {
+                AvaloniaTestThread.Run(() => done = panel!.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.StartsWith("Tìm ngoài CLB") == true));
+                if (!done) Thread.Sleep(100);
+            }
+            Assert.True(done, "upgrade suggestions never finished");
+            AvaloniaTestThread.Run(() => { host!.UpdateLayout(); Capture(host, 1600, 1500, "live-squad-autofill.png"); });
+        }
+        finally { AvaloniaTestThread.Run(() => { host?.Close(); main?.Close(); }); }
+    }
+
+    [Fact]
     public void SquadBuilderFiltersRealCandidates()
     {
         if (!Enabled) return;
