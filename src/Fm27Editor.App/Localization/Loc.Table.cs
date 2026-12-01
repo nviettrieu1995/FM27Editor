@@ -6,6 +6,10 @@ public static partial class Loc
     {
         // Language & Settings
         ["Settings"] = "Cài đặt",
+        ["Squad Builder"] = "Xếp đội hình",
+        ["Tactics Rating"] = "Chấm chiến thuật",
+        ["Potential Scout"] = "Soi tiềm năng",
+        ["Make Wonderkid"] = "Tạo thần đồng",
         ["Wonderkid Academy"] = "Lò đào tạo thần đồng",
         ["Date format"] = "Định dạng ngày",
         ["Currency"] = "Đơn vị tiền tệ",

@@ -37,7 +37,7 @@ public sealed partial class MainWindow
                 var next = saved.Where(s => s.Url != item.Url).Append(item).ToList();
                 TacticReferences.Save(path, next); saved = next;
                 entries.ItemsSource = TacticReferences.Sources.Concat(saved).GroupBy(s => s.Url).Select(g => g.Last()).ToArray(); entries.SelectedItem = item;
-                note.Text = Loc.T("Saved on this computer. You checked the formation yourself; no tactic was imported into the save.", "Đã lưu trên máy. Sơ đồ do bạn tự đối chiếu; chưa đưa tactic nào vào save.");
+                note.Text = Loc.T("Saved on this computer. You checked the formation yourself; no tactic was imported into the save.", "Đã lưu trên máy. Sơ đồ do bạn tự đối chiếu; chưa đưa chiến thuật nào vào save.");
             } catch (Exception ex) { note.Text = UserMessage.For(ex); }
         };
         return ConceptUi.Card(Loc.T("Community references · FMBase / Reddit / YouTube", "Tài liệu cộng đồng · FMBase / Reddit / YouTube"), new StackPanel { Spacing = 10, Children = {

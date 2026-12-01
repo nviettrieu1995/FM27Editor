@@ -71,7 +71,7 @@ public sealed partial class MainWindow
         ToolTip.SetTip(reset, Loc.T("Clear search and all filters", "Xóa ô tìm kiếm và mọi bộ lọc"));
         reset.Click += (_, _) => resetFiltersButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         return new WrapPanel { ItemSpacing = 12, LineSpacing = 8, Children = {
-            Field(Loc.T("Nationality", "Quốc tịch"), quickNation), Field("CLB", quickClub), Field(Loc.T("Position", "Vị trí"), quickPosition),
+            Field(Loc.T("Nationality", "Quốc tịch"), quickNation), Field(Loc.S("Club"), quickClub), Field(Loc.T("Position", "Vị trí"), quickPosition),
             Pair(Loc.T("Age", "Tuổi"), quickMinAge, quickMaxAge), Pair("CA", quickMinCa, quickMaxCa), Pair("PA", quickMinPa, quickMaxPa) } };
     }
 

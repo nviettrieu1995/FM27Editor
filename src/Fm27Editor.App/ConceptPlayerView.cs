@@ -78,7 +78,7 @@ public sealed partial class MainWindow
 
     /// <summary>The attribute's label as the attributes page shows it.</summary>
     static string AttributeLabel(PlayerAttribute attribute) =>
-        Loc.S(PlayerFields.All.FirstOrDefault(f => f.Id == attribute.ToString())?.Label ?? PlayerChangeLabels.Words(attribute.ToString()));
+        Loc.Attribute(PlayerFields.All.FirstOrDefault(f => f.Id == attribute.ToString())?.Label ?? PlayerChangeLabels.Words(attribute.ToString()));
 
     /// <summary>Opens the attributes page with the attribute's own input focused, so the overview never holds a second editor.</summary>
     void FocusAttribute(PlayerAttribute attribute)
@@ -161,7 +161,7 @@ public sealed partial class MainWindow
         var roles = new ContentControl();
         var roleCard = ConceptUi.Card(Loc.T("Best roles", "Vai trò hợp nhất"), new StackPanel { Spacing = 10, Margin = new Thickness(12), Children = {
             new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { position, style } }, roles,
-            new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { Action(Loc.T("Roles & Styles", "Vai trò & Lối đá"), () => Open("Role Scores")), Action("Potential Scout", () => Open("Potential Scout")), Action(Loc.T("Compare", "So sánh"), () => Open("Comparison")) } } } });
+            new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { Action(Loc.T("Roles & Styles", "Vai trò & Lối đá"), () => Open("Role Scores")), Action(Loc.S("Potential Scout"), () => Open("Potential Scout")), Action(Loc.T("Compare", "So sánh"), () => Open("Comparison")) } } } });
         string savedNote = "";
         if (player.Id is { } noteId)
         {

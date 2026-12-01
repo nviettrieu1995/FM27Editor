@@ -20,24 +20,24 @@ public sealed partial class MainWindow
     Control CommunityTacticsPanel(Action<string, TacticalStyle> rateWithMine)
     {
         var message = new TextBlock { FontSize = 12.5, Foreground = UiKit.TextMuted, TextWrapping = TextWrapping.Wrap };
-        var nickname = new TextBox { Watermark = Loc.T("Your nickname", "Nickname của bạn"), Width = 200, MaxLength = CommunityLimits.Nickname, Text = Community.Nickname };
+        var nickname = new TextBox { Watermark = Loc.T("Your nickname", "Biệt danh của bạn"), Width = 200, MaxLength = CommunityLimits.Nickname, Text = Community.Nickname };
         nickname.LostFocus += (_, _) => { if (nickname.Text?.Trim() is { } n && n != Community.Nickname) Community.Nickname = n; };
-        var post = new Button { Content = Loc.T("Post a tactic…", "Đăng tactic…"), Classes = { "accent" } };
+        var post = new Button { Content = Loc.T("Post a tactic…", "Đăng chiến thuật…"), Classes = { "accent" } };
         var refresh = new Button { Content = Loc.T("Refresh", "Làm mới") };
         var list = new ListBox { MinHeight = 360, MaxHeight = 520 };
         list.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<SharedTactic>((t, _) => t is null ? new TextBlock() : new StackPanel { Spacing = 2, Margin = new Thickness(2, 4), Children = {
             new TextBlock { Text = t.Title, FontSize = 13.5, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, TextTrimming = TextTrimming.CharacterEllipsis },
             new TextBlock { Text = $"{t.Nickname} · {t.Formation} · {StyleLabel(t.Style)} · {t.CreatedAt.ToLocalTime():dd/MM/yyyy}", FontSize = 11.5, Foreground = UiKit.TextMuted, TextTrimming = TextTrimming.CharacterEllipsis } } });
-        var detail = new ContentControl { Content = ScreenLayout.Empty(Loc.T("Pick a tactic", "Chọn một tactic"), Loc.T("Read the description, rate it against your team and discuss it.", "Đọc mô tả, chấm thử với đội của bạn và bàn luận.")) };
+        var detail = new ContentControl { Content = ScreenLayout.Empty(Loc.T("Pick a tactic", "Chọn một chiến thuật"), Loc.T("Read the description, rate it against your team and discuss it.", "Đọc mô tả, chấm thử với đội của bạn và bàn luận.")) };
 
         async Task LoadAsync()
         {
-            refresh.IsEnabled = false; message.Text = Loc.T("Loading community tactics…", "Đang tải tactic cộng đồng…");
+            refresh.IsEnabled = false; message.Text = Loc.T("Loading community tactics…", "Đang tải chiến thuật cộng đồng…");
             try
             {
                 var tactics = await Community.ListTacticsAsync();
                 list.ItemsSource = tactics;
-                message.Text = tactics.Count == 0 ? Loc.T("No tactics yet. Be the first to post one.", "Chưa có tactic nào. Đăng cái đầu tiên đi!") : Loc.T($"{tactics.Count} tactic(s) · newest first", $"{tactics.Count} tactic · mới nhất lên đầu");
+                message.Text = tactics.Count == 0 ? Loc.T("No tactics yet. Be the first to post one.", "Chưa có chiến thuật nào. Đăng cái đầu tiên đi!") : Loc.T($"{tactics.Count} tactic(s) · newest first", $"{tactics.Count} chiến thuật · mới nhất lên đầu");
             }
             catch (Exception ex) { message.Text = ex is CommunityException ? ex.Message : Loc.T($"Couldn't reach the community: {UserMessage.For(ex)}", $"Không kết nối được cộng đồng: {UserMessage.For(ex)}"); }
             finally { refresh.IsEnabled = true; }
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
                 try
                 {
                     var bytes = await Community.DownloadFmfAsync(tactic.Id);
-                    if (bytes is null) { message.Text = Loc.T("This tactic has no file attached.", "Tactic này không kèm file."); return; }
+                    if (bytes is null) { message.Text = Loc.T("This tactic has no file attached.", "Chiến thuật này không kèm file."); return; }
                     var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { SuggestedFileName = tactic.FmfName, DefaultExtension = "fmf" });
                     if (file is null) return;
                     await using var stream = await file.OpenWriteAsync(); await stream.WriteAsync(bytes);
@@ -131,7 +131,7 @@ public sealed partial class MainWindow
         {
             if (nickname.Text?.Trim() is { Length: > 0 } n) Community.Nickname = n;
             if (string.IsNullOrWhiteSpace(Community.Nickname)) { message.Text = Loc.T("Enter a nickname before posting.", "Nhập nickname rồi hãy đăng."); nickname.Focus(); return; }
-            if (await PublishTacticDialogAsync() is { } id) { message.Text = Loc.T("Tactic posted.", "Đã đăng tactic."); await LoadAsync(); }
+            if (await PublishTacticDialogAsync() is { } id) { message.Text = Loc.T("Tactic posted.", "Đã đăng chiến thuật."); await LoadAsync(); }
         };
 
         var header = new WrapPanel { ItemSpacing = 10, LineSpacing = 8, Children = { ScoutField("Nickname", nickname), post, refresh } };
@@ -139,9 +139,9 @@ public sealed partial class MainWindow
         var body = new Grid { ColumnDefinitions = new ColumnDefinitions("340,*"), ColumnSpacing = 16 };
         body.Children.Add(list); Grid.SetColumn(detail, 1); body.Children.Add(detail);
         var root = new StackPanel { Spacing = 12, Margin = new Thickness(14), Children = { header, message, body,
-            ScoutText(Loc.T("Everyone can read tactics and comments. Only a nickname is stored; no account needed. You can only delete your own posts.", "Ai cũng đọc được tactic và bình luận. Chỉ lưu nickname, không cần tài khoản. Bạn chỉ xóa được bài của mình.")) } };
+            ScoutText(Loc.T("Everyone can read tactics and comments. Only a nickname is stored; no account needed. You can only delete your own posts.", "Ai cũng đọc được chiến thuật và bình luận. Chỉ lưu nickname, không cần tài khoản. Bạn chỉ xóa được bài của mình.")) } };
         root.AttachedToVisualTree += async (_, _) => { if (list.ItemsSource is null) await LoadAsync(); };
-        return ConceptUi.Card(Loc.T("Community tactics", "Tactic cộng đồng"), root);
+        return ConceptUi.Card(Loc.T("Community tactics", "Chiến thuật cộng đồng"), root);
     }
 
     async Task<string?> PublishTacticDialogAsync()
@@ -163,9 +163,9 @@ public sealed partial class MainWindow
             var text = new TextBlock { Text = label, Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetRow(text, r); Grid.SetRow(value, r); Grid.SetColumn(value, 1); form.Children.Add(text); form.Children.Add(value);
         }
-        Row(Loc.T("Tactic name", "Tên tactic"), title); Row(Loc.T("Formation", "Sơ đồ"), formation); Row(Loc.T("Style", "Lối đá"), style); Row(Loc.T("Description", "Mô tả"), description);
+        Row(Loc.T("Tactic name", "Tên chiến thuật"), title); Row(Loc.T("Formation", "Sơ đồ"), formation); Row(Loc.T("Style", "Lối đá"), style); Row(Loc.T("Description", "Mô tả"), description);
         Row("File", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { pick, fileLabel } });
-        var dialog = new Window { Title = Loc.T("Post a tactic to the community", "Đăng tactic lên cộng đồng"), Width = 560, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = UiKit.Brush("#141020"),
+        var dialog = new Window { Title = Loc.T("Post a tactic to the community", "Đăng chiến thuật lên cộng đồng"), Width = 560, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = UiKit.Brush("#141020"),
             Content = new StackPanel { Margin = new Thickness(18), Spacing = 14, Children = { form, error,
                 new TextBlock { Text = Loc.T($"Posting as {Community.Nickname}. Everyone will see it and can comment; it can't be edited afterwards, only deleted.", $"Đăng dưới tên {Community.Nickname}. Mọi người sẽ thấy và bình luận được; đăng rồi thì không sửa được, chỉ xóa."), FontSize = 12, Foreground = UiKit.TextMuted, TextWrapping = TextWrapping.Wrap },
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, ok } } } } };

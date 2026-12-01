@@ -11,9 +11,9 @@ public sealed partial class MainWindow
     {
         var panel = new StackPanel { Spacing = 8 };
         var articles = new ComboBox { MinWidth = 280, ItemsSource = new[] { new CommunityTactic("GYR Tactic Downloads For FM27", FmBaseCatalog.Gyr, null) } };
-        var address = new TextBox { Text = FmBaseCatalog.Gyr.AbsoluteUri, Watermark = Loc.T("FMBase tactics thread link", "Link bài tactic trên FMBase"), MinWidth = 420 };
+        var address = new TextBox { Text = FmBaseCatalog.Gyr.AbsoluteUri, Watermark = Loc.T("FMBase tactics thread link", "Link bài chiến thuật trên FMBase"), MinWidth = 420 };
         var refresh = new Button { Content = Loc.T("Update FM27 threads from FMBase", "Cập nhật bài FM27 từ FMBase") };
-        var fetch = new Button { Content = Loc.T("Read tactics in the thread", "Đọc danh sách tactic trong bài") };
+        var fetch = new Button { Content = Loc.T("Read tactics in the thread", "Đọc danh sách chiến thuật trong bài") };
         var cancel = new Button { Content = Loc.T("Cancel download", "Hủy tải"), IsEnabled = false };
         var entries = new ComboBox { ItemsSource = FmBaseCatalog.Examples, MinWidth = 340 };
         var use = new Button { Content = Loc.T("Use formation for scouting", "Dùng sơ đồ này để tìm người"), IsEnabled = false };
@@ -30,7 +30,7 @@ public sealed partial class MainWindow
             pending?.Cancel(); ++version;
             entries.SelectedItem = null; entries.ItemsSource = Array.Empty<CommunityTactic>(); use.IsEnabled = false;
             refresh.IsEnabled = fetch.IsEnabled = true; cancel.IsEnabled = false;
-            note.Text = Loc.T("Source changed. Read the tactics list again from the new link.", "Nguồn đã đổi. Đọc lại danh sách tactic từ link mới.");
+            note.Text = Loc.T("Source changed. Read the tactics list again from the new link.", "Nguồn đã đổi. Đọc lại danh sách chiến thuật từ link mới.");
         };
         async Task Load(bool forum)
         {
@@ -47,8 +47,8 @@ public sealed partial class MainWindow
                 if (forum) { articles.ItemsSource = items; articles.SelectedItem = null; }
                 else { entries.ItemsSource = items; entries.SelectedItem = null; use.IsEnabled = false; }
                 note.Text = items.Count == 0 ? Loc.T("No data found in the public HTML. Open the source to check; the page may need a login or its layout changed.", "Không tìm thấy dữ liệu trong trang công khai. Mở nguồn để kiểm tra; có thể trang đòi đăng nhập hoặc đã đổi bố cục.")
-                    : forum ? Loc.T($"Read {items.Count} threads in FM27 Tactics. Pick one, then read its tactics; this is forum order, not a ranking.", $"Đã đọc {items.Count} bài trong mục FM27 Tactics. Chọn bài rồi đọc danh sách tactic; đây là thứ tự trên forum, không phải bảng xếp hạng.")
-                    : Loc.T($"Read {items.Count} tactic file names. Pick one to use the detected formation; roles/instructions still need checking against the source.", $"Đã đọc {items.Count} tên file tactic. Chọn một cái để dùng sơ đồ nhận ra được; vai trò/chỉ đạo vẫn cần đối chiếu với bài gốc.");
+                    : forum ? Loc.T($"Read {items.Count} threads in FM27 Tactics. Pick one, then read its tactics; this is forum order, not a ranking.", $"Đã đọc {items.Count} bài trong mục FM27 Tactics. Chọn bài rồi đọc danh sách chiến thuật; đây là thứ tự trên forum, không phải bảng xếp hạng.")
+                    : Loc.T($"Read {items.Count} tactic file names. Pick one to use the detected formation; roles/instructions still need checking against the source.", $"Đã đọc {items.Count} tên file chiến thuật. Chọn một cái để dùng sơ đồ nhận ra được; vai trò/chỉ đạo vẫn cần đối chiếu với bài gốc.");
             }
             catch (OperationCanceledException) { if (request == version) note.Text = Loc.T("Download cancelled or FMBase timed out.", "Đã hủy tải hoặc FMBase phản hồi quá lâu."); }
             catch (Exception ex) { if (request == version) note.Text = UserMessage.For(ex); }

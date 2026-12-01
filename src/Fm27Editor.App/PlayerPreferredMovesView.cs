@@ -94,7 +94,7 @@ public sealed partial class MainWindow
         }
         var advice = new StackPanel { Spacing = 14, Margin = new Thickness(12), Children = {
             fit, Section(Loc.T("Strengths", "Điểm mạnh"), strengths), Section(Loc.T("Worth adding", "Nên học thêm"), suggestions), Section(Loc.T("Watch out", "Cần lưu ý"), cautions), Section(Loc.T("Changes in the draft", "Thay đổi trong bản nháp"), changes),
-            ScoutText(Loc.T("Suggested, should-remove and fit % come from each move's related attributes and the role group (the tool's own rule), not the game's judgement. The role is picked by hand because the tool can't read the tactic used in the save yet.", "Nên học, nên bỏ và % phù hợp được tính từ các chỉ số liên quan của từng thói quen và nhóm vai trò (quy ước của tool), không phải đánh giá của game. Vai trò phải chọn tay vì tool chưa đọc được tactic đang dùng trong save.")) } };
+            ScoutText(Loc.T("Suggested, should-remove and fit % come from each move's related attributes and the role group (the tool's own rule), not the game's judgement. The role is picked by hand because the tool can't read the tactic used in the save yet.", "Nên học, nên bỏ và % phù hợp được tính từ các chỉ số liên quan của từng thói quen và nhóm vai trò (quy ước của tool), không phải đánh giá của game. Vai trò phải chọn tay vì tool chưa đọc được chiến thuật đang dùng trong save.")) } };
 
         void Filter()
         {

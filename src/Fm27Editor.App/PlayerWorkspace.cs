@@ -16,7 +16,7 @@ public sealed partial class MainWindow
     };
     internal static readonly (string Key, string Title, string[] Sections)[] PlayerGroups = [
         ("Information", Loc.T("General", "Thông tin chung"), ["Information", "Attributes", "Make Wonderkid", "Positions", "Hidden", "Personal", "Injury", "Unavailability", "Preferred Moves", "Contract", "Move to club", "Future Transfer", "Transfer Proposals", "Swap Player", "Work Permit", "Promises", "Relationships", "Languages", "Career Plans", "Notes"]),
-        ("Analysis", Loc.T("Analysis & Scouting", "Phân tích & Trinh sát"), ["Scout Report", "Role Scores", "Potential Scout", "Comparison"]),
+        ("Analysis", Loc.T("Analysis & Scouting", "Phân tích"), ["Scout Report", "Role Scores", "Potential Scout", "Comparison"]),
         ("Development", Loc.T("Development", "Phát triển cầu thủ"), ["Development Forecast"]),
         ("Management", Loc.T("Advanced", "Quản lý nâng cao"), ["Actions", "Clone Center", "Swap National Call Up"]),
     ];
@@ -114,7 +114,7 @@ public sealed partial class MainWindow
         var pages = new WorkspaceTabs.Page[] {
             new(InformationPages[0], () => overviewPage, "Overview"),
             new(InformationPages[1], () => WorkspaceTabs.Create(new[] {
-                new WorkspaceTabs.Page(Loc.T("Attribute", "Chỉ số"), () => new StackPanel { Spacing = 14, Children = { AbilityGeneratorBar(player, draft), attributes } }, "Attributes"),
+                new WorkspaceTabs.Page(Loc.T("Attributes", "Chỉ số"), () => new StackPanel { Spacing = 14, Children = { AbilityGeneratorBar(player, draft), attributes } }, "Attributes"),
                 new WorkspaceTabs.Page(Loc.T("Hidden attributes & Personality", "Chỉ số ẩn & Tính cách"), () => new StackPanel { Children = { ScreenLayout.Heading(Loc.T("Hidden attributes & Personality", "Chỉ số ẩn & Tính cách"), Loc.T("Current personality: ", "Tính cách hiện tại:") + Loc.S(ScoutingMetrics.Personality(player).Name)), hidden } }, "Hidden"),
                 new WorkspaceTabs.Page(Loc.T("Positions & Roles", "Vị trí & Vai trò"), () => new StackPanel { Children = { ScreenLayout.Heading(Loc.T("Positions & Roles", "Vị trí & Vai trò"), Loc.T("Position familiarity uses a 1–20 scale; role scores are a separate rating.", "Độ quen vị trí tính theo thang 1–20; điểm vai trò là cách chấm riêng.")), CreatePitch(player, draft) } }, "Positions") }, subPage.GetValueOrDefault("Ability"), i => subPage["Ability"] = i, underline: true), "Ability"),
             new(InformationPages[2], () => Native("Preferred Moves"), "Traits"),

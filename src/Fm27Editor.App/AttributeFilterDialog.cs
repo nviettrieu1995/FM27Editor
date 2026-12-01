@@ -1934,7 +1934,7 @@ public sealed class AttributeFilterDialog : Window
             var row = new DockPanel { MinHeight = 25 };
             DockPanel.SetDock(max, Dock.Right); row.Children.Add(max);
             DockPanel.SetDock(min, Dock.Right); row.Children.Add(min);
-            row.Children.Add(new TextBlock { Text = Loc.S(attribute.ToString()), Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = Loc.Attribute(attribute.ToString()), Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center });
             panel.Children.Add(new Border
             {
                 Background = idx++ % 2 == 1 ? UiKit.SurfaceZebra : Brushes.Transparent,

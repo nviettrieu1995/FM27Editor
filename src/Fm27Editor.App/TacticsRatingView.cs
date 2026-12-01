@@ -145,7 +145,7 @@ public sealed partial class MainWindow
             }
             var weakest = score.Picks.OrderBy(p => p.Score).First();
             list.Children.Add(ScoutText(Loc.T($"Weakest: {WonderkidRoleGuide.Name(weakest.Role)} ({weakest.Score:0}).", $"Yếu nhất: {WonderkidRoleGuide.Name(weakest.Role)} ({weakest.Score:0}).")));
-            var edit = new Button { Content = Loc.T("Edit this lineup in Squad Builder", "Chỉnh đội hình này trong Squad Builder"), HorizontalAlignment = HorizontalAlignment.Left, MinHeight = 32, Margin = new Thickness(0, 6, 0, 0) };
+            var edit = new Button { Content = Loc.T("Edit this lineup in Squad Builder", "Chỉnh đội hình này trong Xếp đội hình"), HorizontalAlignment = HorizontalAlignment.Left, MinHeight = 32, Margin = new Thickness(0, 6, 0, 0) };
             edit.Click += (_, _) => OpenInSquadBuilder(new SquadPreset(club.Representative, formation.Name, style,
                 score.Picks.Where(p => p.Player is not null).ToDictionary(p => p.Slot.Id, p => (p.Player!, p.Role))));
             list.Children.Add(edit);

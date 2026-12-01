@@ -21,12 +21,15 @@ public class LiveScreenshotTests
         string? output = Environment.GetEnvironmentVariable("FM27_SCREENSHOT_DIR");
         if (Environment.GetEnvironmentVariable("FM27_LIVE_QA") != "1" || string.IsNullOrWhiteSpace(output)) return;
         Directory.CreateDirectory(output);
-        AvaloniaTestThread.Run(() =>
+        bool vi = Environment.GetEnvironmentVariable("FM27_QA_LANG") == "vi";
+        if (vi) Fm27Editor.Core.Settings.LanguageSetting.Set(Fm27Editor.Core.Settings.AppLanguage.Vietnamese);
+        try { AvaloniaTestThread.Run(() =>
         {
             var session = GameSession.Attach(GameSession.LoadProfiles(Environment.GetEnvironmentVariable("FM27_OFFSETS")!), writable: false);
             var date = session.ReadGameDate();
             var players = session.Players.LoadAll().ToArray();
             foreach (var p in players) p.GameDate = date;
+            RegenIds.Current = RegenIds.FirstCreatedId(players.Where(p => p.Id is not null).Select(p => p.Id!.Value));
             var main = new MainWindow { Width = 1600, Height = 1000 };
             typeof(MainWindow).GetField("rows", Private)!.SetValue(main, players.Cast<object>().ToArray());
             // Read-only session: pages that query the game (transfers, history) read it; nothing is written.
@@ -56,8 +59,16 @@ public class LiveScreenshotTests
                 var show = typeof(MainWindow).GetMethod("ShowModule", Private)!;
                 show.Invoke(main, ["Squad Builder"]); Shot("08-squad-builder.png");
                 show.Invoke(main, ["Tactics Rating"]); Shot("09-tactics-rating.png");
+                if (Environment.GetEnvironmentVariable("FM27_QA_ALL") == "1")
+                {
+                    var roots = (System.Collections.IDictionary)typeof(MainWindow).GetField("moduleRoots", Private)!.GetValue(main)!;
+                    int n = 10;
+                    foreach (var key in roots.Keys.Cast<string>().ToArray())
+                    { show.Invoke(main, [key]); Shot($"{n++:00}-module-{key.Replace(' ', '-').ToLowerInvariant()}.png"); }
+                }
             }
             finally { main.Close(); AvaloniaTestThread.RunJobs(); }
-        });
+        }); }
+        finally { Fm27Editor.Core.Settings.LanguageSetting.Set(Fm27Editor.Core.Settings.AppLanguage.English); }
     }
 }

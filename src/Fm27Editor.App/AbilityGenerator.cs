@@ -25,14 +25,14 @@ public sealed partial class MainWindow
     }
 
     static string GeneratorSummary(GeneratorSettings s) =>
-        $"CA {s.MinCa}–{s.MaxCa} · PA {s.Pa} · {WonderkidRoleGuide.PositionName(s.Position)} · {(RoleScores.All.FirstOrDefault(r => r.Code == s.RoleCode) is { } r ? WonderkidRoleGuide.Name(r) : s.RoleCode)} · {StyleName(s.Style)}{(s.Traits ? " · phối traits" : "")}";
+        $"CA {s.MinCa}–{s.MaxCa} · PA {s.Pa} · {WonderkidRoleGuide.PositionName(s.Position)} · {(RoleScores.All.FirstOrDefault(r => r.Code == s.RoleCode) is { } r ? WonderkidRoleGuide.Name(r) : s.RoleCode)} · {StyleName(s.Style)}{(s.Traits ? Loc.T(" · with traits", " · kèm thói quen") : "")}";
 
     Control AbilityGeneratorBar(PlayerRecord player, PlayerDraft draft)
     {
         var settings = generatorSettings.GetValueOrDefault(player.Address) ?? DefaultGenerator(player);
         bool canWrite = backend.State.Status == ConnectionStatus.Connected && backend.Session.CanWrite;
         var summary = new TextBlock { Text = GeneratorSummary(settings), FontSize = 12.5, Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        var random = new Button { Content = "Random", Classes = { "accent" }, MinWidth = 96, IsEnabled = canWrite };
+        var random = new Button { Content = Loc.T("Random", "Ngẫu nhiên"), Classes = { "accent" }, MinWidth = 96, IsEnabled = canWrite };
         ToolTip.SetTip(random, Loc.T("Builds a new set of attributes from your settings and puts it in the draft. Press again for another set; nothing is written until Apply.", "Tạo bộ chỉ số mới theo thiết lập rồi đưa vào bản nháp. Bấm lần nữa để ra bộ khác; chỉ ghi vào game khi bấm Áp dụng."));
         random.Click += (_, _) => RandomAbilities(player, draft, settings);
         var setup = new Button { Content = Loc.T("Settings…", "Thiết lập…") };

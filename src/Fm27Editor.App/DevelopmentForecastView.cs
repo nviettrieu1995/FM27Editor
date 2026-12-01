@@ -96,13 +96,13 @@ public sealed partial class MainWindow
                     row.Children.Add(Cell(projected > now ? $"+{projected - now}" : projected < now ? $"{projected - now}" : "—", UiKit.Brush(projected > now ? "#4ADE80" : projected < now ? "#F87171" : "#94A3B8"), 3));
                     compare.Children.Add(row);
                 }
-                compare.Children.Add(ScoutText(Loc.T("* Projected: Potential Scout raises the profile evenly until RCA ≈ PA. This isn't the game's forecast and the player may not get there.", "* Dự kiến: Potential Scout nâng đều các chỉ số tới khi RCA ≈ PA. Đây không phải dự báo của game, cầu thủ chưa chắc đạt được.")));
+                compare.Children.Add(ScoutText(Loc.T("* Projected: Potential Scout raises the profile evenly until RCA ≈ PA. This isn't the game's forecast and the player may not get there.", "* Dự kiến: Soi tiềm năng nâng đều các chỉ số tới khi RCA ≈ PA. Đây không phải dự báo của game, cầu thủ chưa chắc đạt được.")));
             }
 
             var right = new StackPanel { Spacing = 14, Children = {
                 ConceptUi.Card(Loc.T("Development tools", "Công cụ phát triển"), new StackPanel { Spacing = 10, Margin = new Thickness(12), Children = {
-                    ScoutText(Loc.T("Make Wonderkid builds role-based attributes/preferred moves and puts them in the draft.", "Make Wonderkid tạo chỉ số/thói quen theo vai trò rồi đưa vào bản nháp.")),
-                    OpenButton(Loc.T("Open Make Wonderkid", "Mở Make Wonderkid"), "Make Wonderkid"), OpenButton(Loc.T("Open Potential Scout", "Mở Potential Scout"), "Potential Scout") } }) } };
+                    ScoutText(Loc.T("Make Wonderkid builds role-based attributes/preferred moves and puts them in the draft.", "Tạo thần đồng tạo chỉ số/thói quen theo vai trò rồi đưa vào bản nháp.")),
+                    OpenButton(Loc.T("Open Make Wonderkid", "Mở Tạo thần đồng"), "Make Wonderkid"), OpenButton(Loc.T("Open Potential Scout", "Mở Soi tiềm năng"), "Potential Scout") } }) } };
             body.Content = new StackPanel { Spacing = 14, Children = {
                 new ConceptDashboard { Children = {
                     new StackPanel { Spacing = 14, Children = { ConceptUi.Card(Loc.T("Development outlook", "Đánh giá phát triển"), summary), ConceptUi.Card(Loc.T("What affects it", "Yếu tố ảnh hưởng"), factors) } },

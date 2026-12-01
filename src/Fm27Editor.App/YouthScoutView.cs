@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         foreach (var (label, path, width) in new[] { (Loc.T("Player", "Cầu thủ"), "Name", 170), (Loc.T("Age", "Tuổi"), "Age", 55), ("Role", "Role", 85), (Loc.T("Now", "Hiện tại"), "Current", 95), (Loc.T("PA ceiling", "Trần PA"), "Potential", 95), ("CA", "CA", 55), ("PA", "PA", 55), (Loc.T("Room", "Còn lên"), "Gap", 65), (Loc.T("Readiness", "Sẵn sàng"), "Readiness", 180) }) ScoutColumn(table, label, path, width);
         page.Children.Add(table);
         var detail = ScoutText(""); page.Children.Add(detail);
-        var open = new Button { Content = Loc.T("Open profile / Potential Scout", "Mở hồ sơ / Potential Scout"), IsEnabled = false }; page.Children.Add(open);
+        var open = new Button { Content = Loc.T("Open profile / Potential Scout", "Mở hồ sơ / Soi tiềm năng"), IsEnabled = false }; page.Children.Add(open);
         CancellationTokenSource? work = null; int version = 0;
         void Reset()
         {
@@ -63,7 +63,7 @@ public sealed partial class MainWindow
             if (table.SelectedItem is YouthScoutRow r && position.SelectedItem is PlayerPosition pos && role.SelectedItem is string code)
             {
                 var rating = TacticalScout.Rate(r.Player, RoleScores.All.Single(d => d.Code == code), pos, style());
-                detail.Text = Loc.F(Loc.T("{0}: {1}\nStrengths: {2}\nNeeds work: {3}\nPA is an assumed ceiling, not a guarantee. Open the profile → Potential Scout to see who he resembles.", "{0}: {1}\nĐiểm mạnh: {2}\nCần cải thiện: {3}\nPA chỉ là trần giả định, không chắc sẽ đạt tới. Mở hồ sơ → Potential Scout để xem cậu ấy giống ai."), r.Name, r.Readiness, string.Join(", ", rating.Reasons), string.Join("; ", rating.Risks));
+                detail.Text = Loc.F(Loc.T("{0}: {1}\nStrengths: {2}\nNeeds work: {3}\nPA is an assumed ceiling, not a guarantee. Open the profile → Potential Scout to see who he resembles.", "{0}: {1}\nĐiểm mạnh: {2}\nCần cải thiện: {3}\nPA chỉ là trần giả định, không chắc sẽ đạt tới. Mở hồ sơ → Soi tiềm năng để xem cậu ấy giống ai."), r.Name, r.Readiness, string.Join(", ", rating.Reasons), string.Join("; ", rating.Risks));
             }
         };
         open.Click += (_, _) => { if (table.SelectedItem is YouthScoutRow r) { pendingSection = "Potential Scout"; OpenPlayerFromSquad(r.Player); } };

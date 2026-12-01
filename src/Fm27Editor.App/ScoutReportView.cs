@@ -97,7 +97,7 @@ public sealed partial class MainWindow
             {
                 int value = snapshot.Attribute(attribute);
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,64,30"), ColumnSpacing = 8 };
-                row.Children.Add(new TextBlock { Text = Loc.S(PlayerChangeLabels.Words(attribute.ToString())) + (r.Primary.Contains(attribute) ? "" : " ·"), FontSize = 12.5, Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+                row.Children.Add(new TextBlock { Text = Loc.Attribute(PlayerChangeLabels.Words(attribute.ToString())) + (r.Primary.Contains(attribute) ? "" : " ·"), FontSize = 12.5, Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
                 var bar = new ProgressBar { Minimum = 0, Maximum = 20, Value = value, Height = 8, MinWidth = 0, Foreground = RatingFill(value), VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(bar, 1); row.Children.Add(bar);
                 var number = new TextBlock { Text = value.ToString(Inv), FontSize = 13, FontWeight = FontWeight.Bold, Foreground = RatingColor(value), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -118,7 +118,7 @@ public sealed partial class MainWindow
                 Bullets(strong, Loc.T("No key attribute is 15 or higher yet.", "Chưa có chỉ số chính nào từ 15 trở lên."), "#4ADE80"),
                 new TextBlock { Text = Loc.T("Limitations", "Hạn chế"), FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = UiKit.Brush("#FACC15") },
                 Bullets(weak, Loc.T("No key attribute below 11.", "Không có chỉ số chính nào dưới 11."), "#FACC15"),
-                ScoutText(Loc.T("Assessment from the Squad Builder scoring rules, not the game's scout report.", "Nhận định theo cách chấm của Squad Builder, không phải báo cáo trinh sát của game.")) } };
+                ScoutText(Loc.T("Assessment from the Squad Builder scoring rules, not the game's scout report.", "Nhận định theo cách chấm của Xếp đội hình, không phải báo cáo trinh sát của game.")) } };
 
             var valueFacts = ScreenLayout.Facts(new[] {
                 (Loc.T("Asking price · game units", "Giá chào bán · đơn vị trong game"), snapshot.DisplayAskingPrice is { } price ? price.ToString("N0", Loc.FormatCulture) : Loc.T("Unknown", "Chưa rõ")),
@@ -155,7 +155,7 @@ public sealed partial class MainWindow
                 var chosenStyle = option.Style; pickStyle.Click += (_, _) => style.SelectedItem = chosenStyle;
                 styles.Children.Add(pickStyle);
             }
-            styles.Children.Add(ScoutText(Loc.T("% = average of the attributes the style demands; hover to see them. The tool can't read the tactic used in the save yet.", "% = trung bình các chỉ số mà lối đá đòi hỏi; rê chuột để xem. Tool chưa đọc được tactic đang dùng trong save.")));
+            styles.Children.Add(ScoutText(Loc.T("% = average of the attributes the style demands; hover to see them. The tool can't read the tactic used in the save yet.", "% = trung bình các chỉ số mà lối đá đòi hỏi; rê chuột để xem. Tool chưa đọc được chiến thuật đang dùng trong save.")));
             var right = new StackPanel { Spacing = 14, Children = { ConceptUi.Card(Loc.T("Style fit", "Hợp lối đá"), styles), ConceptUi.Card(Loc.T("Value & Contract", "Giá trị & Hợp đồng"), valueFacts), ConceptUi.Card(Loc.T("Similar players", "Cầu thủ tương đồng"), similar) } };
             var columns = new ConceptDashboard { Children = { ConceptUi.Card(Loc.T("Ability profile by role", "Năng lực theo vai trò"), profile), ConceptUi.Card(Loc.T("Scouting verdict", "Nhận định trinh sát"), findings), right } };
             var fits = CompareRoles(snapshot, (TacticalStyle)style.SelectedItem!, at);

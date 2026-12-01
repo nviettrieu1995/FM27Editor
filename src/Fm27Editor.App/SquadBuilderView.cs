@@ -89,7 +89,7 @@ public sealed partial class MainWindow
             .Where(p => anchor is null ? p.Gender != Gender.Women : p.Gender == anchor.Gender).ToArray();
         var clubs = all.Where(p => p.Club is not null).GroupBy(p => p.Club!.Address)
             .Select(g => new ScoutClub(g.First().ClubName, g.First())).OrderBy(c => c.Name).ToArray();
-        var club = new ComboBox { ItemsSource = clubs, MinWidth = 200, MaxWidth = 280, PlaceholderText = Loc.T("Pick a club to see tactics / youth team", "Chọn CLB để xem tactic / đội trẻ") };
+        var club = new ComboBox { ItemsSource = clubs, MinWidth = 200, MaxWidth = 280, PlaceholderText = Loc.T("Pick a club to see tactics / youth team", "Chọn CLB để xem chiến thuật / đội trẻ") };
         if (anchor?.Club is { } initialClub) club.SelectedItem = clubs.FirstOrDefault(c => c.Representative.Club?.Address == initialClub.Address);
         var mine = new Button { Content = Loc.T("My team", "Đội của tôi") };
         var source = new ComboBox { ItemsSource = new[] { Loc.T("Custom", "Tùy chỉnh"), "Tactics trong save", Loc.T("Community library", "Thư viện cộng đồng") }, SelectedIndex = 0, Width = 160 };
@@ -218,7 +218,7 @@ public sealed partial class MainWindow
         scoutPage.Children.Add(split);
         var teamReport = ScoutText("");
         var autoFill = new Button { Content = Loc.T("Auto-pick strongest XI", "Tự xếp đội hình mạnh nhất") };
-        var toRating = new Button { Content = Loc.T("Compare with a rival (Tactics Rating)", "So với đối thủ (Tactics Rating)") };
+        var toRating = new Button { Content = Loc.T("Compare with a rival (Tactics Rating)", "So với đối thủ (Chấm chiến thuật)") };
         pitchColumn.Children.Insert(0, new WrapPanel { Children = { autoFill, toRating } });
         var lineScores = new ContentControl();
         var upgrades = new ContentControl();
