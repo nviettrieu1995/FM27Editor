@@ -55,9 +55,17 @@ public sealed class PlayerDraft(PlayerRecord original)
 
     public void SetLegend(PlayerLegend? legend)
     {
-        if (legend is not null && WonderkidTraits is not null) throw new InvalidOperationException("Save or discard the wonderkid draft before choosing a legend.");
         Legend = legend;
         Revision++;
+        // A legend brings its own preferred moves (bits 0-60); it replaces any random/manual trait draft.
+        if (legend is not null && Original.PreferredMoveBits is { } current
+            && ulong.TryParse(legend.SourcePreferredMoves.Replace("0x", "", StringComparison.OrdinalIgnoreCase), System.Globalization.NumberStyles.HexNumber, null, out var bits))
+        {
+            ulong desired = bits & PreferredMovesAccess.Editable;
+            WonderkidTraits = desired == (current & PreferredMovesAccess.Editable) ? null : (current, desired);
+            generatedTraitDraft = WonderkidTraits is not null;
+        }
+        else if (legend is null && generatedTraitDraft) { WonderkidTraits = null; generatedTraitDraft = false; }
         if (legend is null)
             foreach (var (field, value) in changes.ToArray())
                 if (field.Read(Original) == value) changes.Remove(field);
@@ -120,7 +128,6 @@ public sealed class PlayerDraft(PlayerRecord original)
 
     public void StagePreferredMoves(ulong expected, ulong desired)
     {
-        if (Legend is not null) throw new InvalidOperationException("Save or discard the legend draft first.");
         if ((desired & ~PreferredMovesAccess.Editable) != 0) throw new ArgumentOutOfRangeException(nameof(desired));
         ulong original = WonderkidTraits?.Expected ?? expected;
         WonderkidTraits = desired == (original & PreferredMovesAccess.Editable) ? null : (original, desired);

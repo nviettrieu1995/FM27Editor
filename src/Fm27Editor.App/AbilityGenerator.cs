@@ -101,7 +101,6 @@ public sealed partial class MainWindow
                 .Select(p => (LegendLabel(p.Preset), p.Preset)).ToArray(), "Tìm huyền thoại…", "Chọn");
         if (preset is not null)
         {
-            if (draft.WonderkidTraits is not null) { status.Text = "Bỏ phương án Random (Đặt lại) trước khi chọn huyền thoại."; return; }
             StageLegend(player, draft, preset);
         }
     }

@@ -1,24 +1,24 @@
-> **FM27Editor-Shinryo** là bản chỉnh sửa (fork) của [Football Manager 27 Editor](https://github.com/Jackhamerp24/Football-Manager-27-Editor) của các tác giả gốc, phát hành theo cùng giấy phép GPL-3.0-or-later (xem [LICENSE](LICENSE)). Danh sách thay đổi: [releases/1.5.7.md](releases/1.5.7.md), ghi chú tiếng Việt: [README-CUSTOM-VI.md](README-CUSTOM-VI.md).
+> **FM27Editor-Shinryo** được làm tiếp từ [Football Manager 27 Editor](https://github.com/Jackhamerp24/Football-Manager-27-Editor) của nhóm tác giả gốc, vẫn giữ giấy phép GPL-3.0-or-later (xem [LICENSE](LICENSE)). Xem những gì đã sửa ở [releases/1.5.7.md](releases/1.5.7.md), ghi chú riêng bằng tiếng Việt ở [README-CUSTOM-VI.md](README-CUSTOM-VI.md).
 
-## Bản fork này có gì khác
+## Bản này có gì mới
 
-Ảnh chụp từ save thật (chỉ đọc), do chính bộ test của app chụp lại.
-
-| | |
-|---|---|
-| **Tactics Rating** – đội hình mạnh nhất theo sơ đồ và lối chơi, đối đầu từng khu vực với CLB khác, lối chơi và sơ đồ hợp nhất, dự bị từng vị trí, chiến thuật cộng đồng. | <img src="docs/images/screenshots/tactics-rating.png" width="480"> |
-| **Squad Builder** – tự xếp đội hình mạnh nhất, điểm từng tuyến, vị trí yếu nhất và gợi ý tăng cường từ toàn bộ save; mở đội hình từ Tactics Rating để chỉnh tay. | <img src="docs/images/screenshots/squad-builder.png" width="480"> |
-| **Báo cáo tuyển trạch** – so sánh mọi vai trò cầu thủ chơi được, điểm yếu nhất từng vai trò, traits nên bổ sung, độ hợp lối chơi, xếp hạng CA và cầu thủ tương đồng. | <img src="docs/images/screenshots/scout-report.png" width="480"> |
-
-Ngoài ra: giao diện tổng quan và thuộc tính mới, tạo chỉ số kèm mẫu huyền thoại (từ 1950), tìm kiếm thông minh (`st u21 ca>150`), hướng dẫn lần đầu và gợi ý từng trait.
-
-### Thư viện ảnh
+Toàn bộ ảnh dưới đây chụp từ một save thật, app chỉ đọc chứ không ghi gì.
 
 | | |
 |---|---|
-| <img src="docs/images/screenshots/player-list.png" width="400"><br>Menu gọn và danh sách cầu thủ | <img src="docs/images/screenshots/player-overview.png" width="400"><br>Tổng quan cầu thủ |
-| <img src="docs/images/screenshots/attributes.png" width="400"><br>Thuộc tính + tạo chỉ số | <img src="docs/images/screenshots/traits.png" width="400"><br>Thói quen thi đấu, % phù hợp và gợi ý |
-| <img src="docs/images/screenshots/development.png" width="400"><br>Dự báo phát triển theo vai trò | <img src="docs/images/screenshots/scout-report.png" width="400"><br>Báo cáo tuyển trạch |
+| **Chấm điểm đội hình (Tactics Rating)**: chọn sơ đồ và lối đá, app tự xếp 11 người mạnh nhất. Đặt cạnh một đội khác để xem tuyến nào hơn, tuyến nào kém. Có sẵn người dự bị cho từng vị trí, gợi ý sơ đồ và lối đá hợp với đội, và chiến thuật do người chơi khác chia sẻ. | <img src="docs/images/screenshots/tactics-rating.png" width="480"> |
+| **Xếp đội hình (Squad Builder)**: bấm một nút là có đội hình mạnh nhất. App chấm điểm từng tuyến, chỉ ra vị trí yếu nhất, rồi lùng cả save tìm người đá tốt hơn ở đúng chỗ đó. Đội hình bên Tactics Rating cũng mở sang đây để chỉnh tay được. | <img src="docs/images/screenshots/squad-builder.png" width="480"> |
+| **Báo cáo trinh sát**: xem cầu thủ hợp vai nào nhất ở mọi vị trí họ đá được, mỗi vai còn thiếu chỉ số gì, nên học thêm thói quen nào, hợp lối đá nào, đứng thứ mấy về CA, và ai có lối chơi na ná. | <img src="docs/images/screenshots/scout-report.png" width="480"> |
+
+Ngoài ra còn có: trang hồ sơ cầu thủ và bảng chỉ số làm lại cho dễ nhìn; tạo chỉ số theo mẫu các huyền thoại từ năm 1950 trở đi (chép luôn cả thói quen thi đấu của họ); ô tìm kiếm hiểu được kiểu gõ tắt như `st u21 ca>150`; hướng dẫn cho người mới mở app lần đầu; và lời khuyên cho từng thói quen thi đấu.
+
+### Ảnh giao diện
+
+| | |
+|---|---|
+| <img src="docs/images/screenshots/player-list.png" width="400"><br>Menu gọn, danh sách cầu thủ | <img src="docs/images/screenshots/player-overview.png" width="400"><br>Trang tổng quan cầu thủ |
+| <img src="docs/images/screenshots/attributes.png" width="400"><br>Bảng chỉ số và công cụ tạo chỉ số | <img src="docs/images/screenshots/traits.png" width="400"><br>Thói quen thi đấu: mức độ hợp và gợi ý nên học |
+| <img src="docs/images/screenshots/development.png" width="400"><br>Dự đoán cầu thủ còn lên được bao nhiêu | <img src="docs/images/screenshots/scout-report.png" width="400"><br>Báo cáo trinh sát |
 
 <p align="center"><img src="docs/images/icon.png" alt="Football Manager 27 Editor" width="160"></p>
 

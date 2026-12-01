@@ -2032,12 +2032,20 @@ public sealed partial class MainWindow : Window
             if (draft.Legend is not null)
             {
                 var session = backend.Session;
+                var legendTraits = new PreferredMovesAccess(session.Memory, session.Profile, session.Game.ModuleBase);
+                if (draft.WonderkidTraits is { } staged && legendTraits.Read(draft.Original) != staged.Expected)
+                    throw new StaleObjectException("Preferred moves changed; reload the player before saving.");
                 backend.Edits.Execute("Player", selected.DisplayName, "Legend Players",
                     () => draft.SaveLegend(session.Writer), PlayerChangeLabels.For(session.Profile, address, draft.Original.VtableRva));
                 var fresh = backend.Players.Reload(address) ?? throw new StaleObjectException("Player no longer exists");
                 foreach (var attribute in Enum.GetValues<PlayerAttribute>())
                     if (fresh.Raw(attribute) != draft.Original.Raw(attribute)) backend.AcceptFrozenEdit(fresh, attribute.ToString());
                 selected = fresh;
+                if (draft.WonderkidTraits is not null)
+                {
+                    backend.Edits.Execute("Player", selected.DisplayName, "Legend traits", () => draft.SaveWonderkidTraits(legendTraits));
+                    selected = backend.Players.Reload(address) ?? throw new StaleObjectException("Player no longer exists");
+                }
             }
             else
             {
