@@ -216,6 +216,11 @@ public sealed partial class MainWindow
         Render();
         return new StackPanel { Spacing = 14, Margin = new Thickness(0, 10), Children = {
             ScreenLayout.Heading("Tactics Rating", Loc.T("Rate a lineup by formation and style, against a rival or any team in the save.", "Chấm điểm đội hình theo sơ đồ và lối đá, so với đối thủ hay bất kỳ đội nào trong save.")),
+            QuickGuide("tactics-rating", Loc.T("How to use Tactics Rating", "Cách dùng Đánh giá chiến thuật"),
+                Loc.T("Your team: press My team, then pick the formation and style you use in FM.", "Đội của bạn: bấm Đội của tôi, rồi chọn sơ đồ và lối đá bạn đang dùng trong FM."),
+                Loc.T("Opponent: type the next opponent (or any club) and its formation and style.", "Đội so sánh: gõ tên đối thủ sắp gặp (hoặc CLB bất kỳ), chọn sơ đồ và lối đá của họ."),
+                Loc.T("Read the line-by-line comparison and the verdict below.", "Xem điểm so từng tuyến và phần nhận định bên dưới."),
+                Loc.T("Check “Formations/Styles that suit your team best” to find a better setup.", "Xem mục “Sơ đồ/Lối đá hợp nhất với đội của bạn” để tìm cách xếp tốt hơn.")),
             new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 380, Gap = 14, Children = { ConceptUi.Card(Loc.T("Your team", "Đội của bạn"), ScreenLayout.Inset(mine.Panel)), ConceptUi.Card(Loc.T("Opponent", "Đội so sánh"), ScreenLayout.Inset(rival.Panel)) } },
             result,
             CommunityTacticsPanel((formation, style) => mine.Set(formation, style)) } };

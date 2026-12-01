@@ -87,6 +87,11 @@ public sealed partial class MainWindow
             new Setter(Button.MinHeightProperty, 34.0), new Setter(Button.FontSizeProperty, 13.0),
             new Setter(Button.CornerRadiusProperty, new CornerRadius(6)), new Setter(Button.MarginProperty, new Thickness(0, 0, 6, 4)) } });
         root.Children.Add(ScreenLayout.Heading("Squad Builder", Loc.T("Pick a reference tactic, click a position on the pitch, then compare candidates from the save.", "Chọn chiến thuật tham khảo, bấm một vị trí trên sân rồi so các ứng viên trong save.")));
+        root.Children.Add(QuickGuide("squad-builder", Loc.T("How to use Squad Builder", "Cách dùng Xếp đội hình"),
+            Loc.T("Load your FM tactic (.fmf) or pick a formation and style by hand.", "Tải chiến thuật FM (.fmf) của bạn, hoặc tự chọn sơ đồ và lối đá."),
+            Loc.T("Press My team (or type a club) to fill the pitch with that squad.", "Bấm Đội của tôi (hoặc gõ tên CLB) để xếp cầu thủ của đội đó lên sân."),
+            Loc.T("Press Auto-pick for the strongest XI, or click a position to see the best candidates.", "Bấm Tự xếp để có đội hình mạnh nhất, hoặc bấm một vị trí để xem ứng viên phù hợp."),
+            Loc.T("Pick a candidate, read the analysis, then Put in position to try them.", "Chọn ứng viên, xem phân tích rồi bấm Xếp vào vị trí để thử.")));
         var settings = new StackPanel { Spacing = 8 };
         var workspace = new Grid { Name = "ScoutWorkspace", ColumnDefinitions = new ColumnDefinitions("240,*"), ColumnSpacing = 14, RowSpacing = 14 };
         var settingsCard = ConceptUi.Card(Loc.T("Squad setup", "Thiết lập đội hình"), ScreenLayout.Inset(settings));
@@ -180,16 +185,16 @@ public sealed partial class MainWindow
         };
         foreach (var b in new[] { mine, loadTactic, read }) b.HorizontalAlignment = HorizontalAlignment.Stretch;
         mine.HorizontalContentAlignment = loadTactic.HorizontalContentAlignment = read.HorizontalContentAlignment = HorizontalAlignment.Center;
-        settings.Children.Add(Section(Loc.T("TEAM", "ĐỘI BÓNG"), first: true));
-        settings.Children.Add(Field(Loc.T("Club", "CLB phân tích"), clubSearch));
-        settings.Children.Add(mine);
-        settings.Children.Add(Section(Loc.T("TACTIC", "CHIẾN THUẬT")));
+        settings.Children.Add(Section(Loc.T("1. TACTIC", "1. CHIẾN THUẬT"), first: true));
+        settings.Children.Add(loadTactic); settings.Children.Add(loadStatus);
         settings.Children.Add(Field(Loc.T("Tactic source", "Nguồn chiến thuật"), source));
         settings.Children.Add(Field(Loc.T("Formation", "Sơ đồ"), formation));
-        settings.Children.Add(loadTactic); settings.Children.Add(loadStatus);
         settings.Children.Add(Field(Loc.T("Style", "Lối đá"), style));
+        settings.Children.Add(Section(Loc.T("2. TEAM", "2. ĐỘI BÓNG")));
+        settings.Children.Add(mine);
+        settings.Children.Add(Field(Loc.T("…or another club", "…hoặc CLB khác"), clubSearch));
         settings.Children.Add(read); settings.Children.Add(live);
-        settings.Children.Add(Section(Loc.T("FIND PLAYERS", "TÌM CẦU THỦ")));
+        settings.Children.Add(Section(Loc.T("3. FIND PLAYERS", "3. TÌM CẦU THỦ")));
         settings.Children.Add(Field(Loc.T("Candidate pool", "Nguồn ứng viên"), scope));
         settings.Children.Add(Field(Loc.T("Selected position's role", "Vai trò của vị trí đang chọn"), roles));
         provenance.FontSize = 11.5; provenance.Foreground = UiKit.TextMuted;
