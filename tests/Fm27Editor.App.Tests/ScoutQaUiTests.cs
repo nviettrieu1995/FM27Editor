@@ -48,7 +48,7 @@ public class ScoutQaUiTests
                 panel = (Control)typeof(MainWindow).GetMethod("SquadBuilderPanel", Private)!.Invoke(main, new object?[] { player })!;
                 host = new Window { Content = panel, Width = 1100, Height = 820 };
                 host.Show(); host.UpdateLayout();
-                var striker = panel.GetVisualDescendants().OfType<Canvas>().SelectMany(c => c.Children.OfType<Button>()).Single(b => b.Content is TextBlock { Text: "ST\nAF (A)" });
+                var striker = panel.GetVisualDescendants().OfType<Canvas>().SelectMany(c => c.Children.OfType<Button>()).Single(b => b.Content is StackPanel token && string.Join("\n", token.Children.OfType<TextBlock>().Select(x => x.Text)) == "ST\nAF (A)");
                 Click(striker); host.UpdateLayout();
                 grid = panel.GetVisualDescendants().OfType<DataGrid>().Single();
             });
