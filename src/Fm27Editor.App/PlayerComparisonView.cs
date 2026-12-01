@@ -29,8 +29,8 @@ public sealed partial class MainWindow
 {
     ulong compareWith;
 
-    static readonly IBrush CompareLeft = AppTheme.Brush("#22D3EE");
-    static readonly IBrush CompareRight = AppTheme.Brush("#F59E0B");
+    static IBrush CompareLeft => AppTheme.Brush("#22D3EE");
+    static IBrush CompareRight => AppTheme.Brush("#F59E0B");
 
     /// <summary>Radar axes in the style of FM's own comparison screen: each axis is the mean of a few attributes.</summary>
     internal static readonly (string En, string Vi, PlayerAttribute[] Attrs)[] RadarAxes =
