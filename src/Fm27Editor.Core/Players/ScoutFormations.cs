@@ -10,6 +10,19 @@ public static class ScoutFormations
         Build("4-2-3-1", [4, 2, 3, 1]), Build("4-4-2", [4, 4, 2]), Build("3-5-2", [3, 5, 2]),
         Build("4-2-4", [4, 2, 4]),
     ];
+    /// <summary>Guesses a known formation from a tactic file name ("GYR - BEAST 4231 FM27.fmf" → 4-2-3-1). The .fmf payload is not decoded.</summary>
+    public static ScoutFormation? FromFileName(string fileName)
+    {
+        var stem = System.IO.Path.GetFileNameWithoutExtension(fileName);
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(stem, @"(?<!\d)(\d(?:-?\d){2,3})(?!\d)"))
+        {
+            var digits = m.Value.Replace("-", "");
+            if (digits.Sum(c => c - '0') != 10) continue;
+            var name = string.Join("-", digits.ToCharArray());
+            if (All.FirstOrDefault(f => f.Name == name) is { } hit) return hit;
+        }
+        return null;
+    }
     static ScoutFormation Build(string name, int[] lines)
     {
         var slots = new List<ScoutSlot> { new("GK", PlayerPosition.Goalkeeper, "GK (D)", .5, .91) };

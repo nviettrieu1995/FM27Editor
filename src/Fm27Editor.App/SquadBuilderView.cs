@@ -9,6 +9,13 @@ namespace Fm27Editor.App;
 
 public sealed partial class MainWindow
 {
+    /// <summary>FM27's tactics folder (Documents may be redirected to OneDrive); null when it doesn't exist.</summary>
+    static string? FmTacticsFolder()
+    {
+        var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        var dir = Path.Combine(docs, "Sports Interactive", "Football Manager 27", "tactics");
+        return Directory.Exists(dir) ? dir : null;
+    }
     sealed record ScoutCandidate(PlayerRecord Player, ScoutRating Rating, string Name, string Grade, string Score, string CA, string PA, string Age);
     sealed record ScoutClub(string Name, PlayerRecord Representative) { public override string ToString() => Name; }
 
@@ -110,6 +117,34 @@ public sealed partial class MainWindow
         foreach (var c in new[] { ScoutField(Loc.T("Formation (manual)", "Sơ đồ (chọn tay)"), formation), ScoutField(Loc.T("Style", "Lối đá"), style), ScoutField(Loc.T("Candidate pool", "Nguồn ứng viên"), scope), ScoutField(Loc.T("Selected position's role", "Vai trò của vị trí đang chọn"), roles) })
         { c.Margin = new Thickness(0); toolbar.Children.Add(c); }
         settings.Children.Add(toolbar);
+        var loadTactic = new Button { Content = Loc.T("Load tactic (.fmf)…", "Tải chiến thuật (.fmf)…") };
+        var loadStatus = ScoutText(""); loadStatus.IsVisible = false;
+        loadTactic.Click += async (_, _) =>
+        {
+            try
+            {
+                var provider = TopLevel.GetTopLevel(loadTactic)?.StorageProvider ?? StorageProvider;
+                var options = new Avalonia.Platform.Storage.FilePickerOpenOptions
+                {
+                    Title = Loc.T("Load FM tactic", "Tải chiến thuật FM"), AllowMultiple = false,
+                    FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType("FM tactic") { Patterns = ["*.fmf"] }],
+                };
+                if (FmTacticsFolder() is { } dir) options.SuggestedStartLocation = await provider.TryGetFolderFromPathAsync(new Uri(dir));
+                var files = await provider.OpenFilePickerAsync(options);
+                if (files.Count == 0) return;
+                string fileName = files[0].Name;
+                var found = ScoutFormations.FromFileName(fileName);
+                if (found is not null) formation.SelectedItem = found.Name;
+                loadStatus.IsVisible = true;
+                loadStatus.Text = found is not null
+                    ? Loc.T($"Loaded \"{Path.GetFileNameWithoutExtension(fileName)}\": formation {found.Name} (read from the file name). Roles inside .fmf can't be decoded yet, so default roles are used.",
+                            $"Đã tải \"{Path.GetFileNameWithoutExtension(fileName)}\": sơ đồ {found.Name} (đọc từ tên file). Vai trò trong file .fmf chưa giải mã được nên tạm dùng vai trò mặc định.")
+                    : Loc.T($"\"{fileName}\": no supported formation in the file name. Pick the formation manually.",
+                            $"\"{fileName}\": tên file không có sơ đồ được hỗ trợ. Hãy chọn sơ đồ bằng tay.");
+            }
+            catch (Exception ex) { loadStatus.IsVisible = true; loadStatus.Text = UserMessage.For(ex); }
+        };
+        settings.Children.Add(loadTactic); settings.Children.Add(loadStatus);
         var provenance = ScoutText(Loc.T("Formation/roles and next opponent: no verified reader yet. Click a position to scout; lineup changes here are only a simulation.", "Sơ đồ/vai trò và đối thủ sắp tới: chưa đọc được chắc chắn từ game. Bấm vị trí để tìm người; đổi đội hình ở đây chỉ là mô phỏng."));
         settings.Children.Add(new Expander { Header = Loc.T("Data scope", "Phạm vi dữ liệu"), Content = provenance });
         var live = ScoutText(""); settings.Children.Add(live);
