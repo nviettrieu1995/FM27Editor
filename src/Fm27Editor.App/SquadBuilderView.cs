@@ -104,8 +104,6 @@ public sealed partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Stretch, Text = (club.SelectedItem as ScoutClub)?.Name ?? "" };
         clubSearch.SelectionChanged += (_, _) => { if (clubSearch.SelectedItem is ScoutClub c && !ReferenceEquals(club.SelectedItem, c)) club.SelectedItem = c; };
         club.SelectionChanged += (_, _) => { if (club.SelectedItem is ScoutClub c && clubSearch.Text != c.Name) clubSearch.Text = c.Name; };
-        settings.Children.Add(ScoutField(Loc.T("Club", "CLB phân tích"), clubSearch));
-        settings.Children.Add(mine); settings.Children.Add(ScoutField(Loc.T("Tactic source", "Nguồn chiến thuật"), source));
         var formation = new ComboBox { ItemsSource = ScoutFormations.All.Select(f => f.Name).ToArray(), SelectedIndex = 0, Width = 120 };
         var style = new ComboBox { ItemsSource = Enum.GetValues<TacticalStyle>(), SelectedItem = TacticalStyle.Balanced, Width = 150 };
         var scope = new ComboBox { ItemsSource = new[] { Loc.T("Current squad", "Đội hiện tại"), Loc.T("Youth ≤21", "Đội trẻ ≤21"), Loc.T("All loaded data", "Toàn bộ dữ liệu đã tải") }, SelectedIndex = 2, Width = 190 };
@@ -113,10 +111,6 @@ public sealed partial class MainWindow
         roles.Width = 240; ScreenLayout.ScoutPicker(roles); ScreenLayout.ScoutPicker(style);
         foreach (var picker in new[] { club, source, formation, style, scope, roles }) { picker.Width = double.NaN; picker.MinWidth = 0; picker.MaxWidth = double.PositiveInfinity; picker.HorizontalAlignment = HorizontalAlignment.Stretch; }
         var cancel = new Button { Content = Loc.T("Stop search", "Hủy tìm"), IsEnabled = false };
-        var toolbar = new StackPanel { Spacing = 8 };
-        foreach (var c in new[] { ScoutField(Loc.T("Formation (manual)", "Sơ đồ (chọn tay)"), formation), ScoutField(Loc.T("Style", "Lối đá"), style), ScoutField(Loc.T("Candidate pool", "Nguồn ứng viên"), scope), ScoutField(Loc.T("Selected position's role", "Vai trò của vị trí đang chọn"), roles) })
-        { c.Margin = new Thickness(0); toolbar.Children.Add(c); }
-        settings.Children.Add(toolbar);
         var loadTactic = new Button { Content = Loc.T("Load tactic (.fmf)…", "Tải chiến thuật (.fmf)…") };
         var loadStatus = ScoutText(""); loadStatus.IsVisible = false;
         loadTactic.Click += async (_, _) =>
@@ -144,10 +138,10 @@ public sealed partial class MainWindow
             }
             catch (Exception ex) { loadStatus.IsVisible = true; loadStatus.Text = UserMessage.For(ex); }
         };
-        settings.Children.Add(loadTactic); settings.Children.Add(loadStatus);
         var provenance = ScoutText(Loc.T("Formation/roles and next opponent: no verified reader yet. Click a position to scout; lineup changes here are only a simulation.", "Sơ đồ/vai trò và đối thủ sắp tới: chưa đọc được chắc chắn từ game. Bấm vị trí để tìm người; đổi đội hình ở đây chỉ là mô phỏng."));
-        settings.Children.Add(new Expander { Header = Loc.T("Data scope", "Phạm vi dữ liệu"), Content = provenance });
-        var live = ScoutText(""); settings.Children.Add(live);
+        var live = ScoutText(""); live.IsVisible = false;
+        bool liveAllowed = true;
+        live.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) live.IsVisible = liveAllowed && !string.IsNullOrWhiteSpace(live.Text); };
         var read = new Button { Content = Loc.T("Read tactic instructions from the game", "Đọc chỉ đạo chiến thuật từ game") };
         int tacticsVersion = 0;
         var managedTeams = new Dictionary<ulong, ulong>();
@@ -177,12 +171,36 @@ public sealed partial class MainWindow
             finally { if (request == tacticsVersion) read.IsEnabled = true; }
         }
         read.Click += async (_, _) => await ReadTacticsAsync();
-        settings.Children.Add(read);
+        // Grouped top-down: who (club) → which tactic → who to search for; data caveats sit last.
+        Control Field(string label, Control input) { var f = ScoutField(label, input); f.Margin = new Thickness(0); return f; }
+        Control Section(string title, bool first = false) => new Border
+        {
+            BorderBrush = UiKit.Brush("#2A3A4A"), BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0), Padding = new Thickness(0, first ? 0 : 10, 0, 0), Margin = new Thickness(0, first ? 0 : 6, 0, 0),
+            Child = new TextBlock { Text = title, FontSize = 11, FontWeight = Avalonia.Media.FontWeight.SemiBold, Foreground = UiKit.TextSecondary, LetterSpacing = 0.6 },
+        };
+        foreach (var b in new[] { mine, loadTactic, read }) b.HorizontalAlignment = HorizontalAlignment.Stretch;
+        mine.HorizontalContentAlignment = loadTactic.HorizontalContentAlignment = read.HorizontalContentAlignment = HorizontalAlignment.Center;
+        settings.Children.Add(Section(Loc.T("TEAM", "ĐỘI BÓNG"), first: true));
+        settings.Children.Add(Field(Loc.T("Club", "CLB phân tích"), clubSearch));
+        settings.Children.Add(mine);
+        settings.Children.Add(Section(Loc.T("TACTIC", "CHIẾN THUẬT")));
+        settings.Children.Add(Field(Loc.T("Tactic source", "Nguồn chiến thuật"), source));
+        settings.Children.Add(Field(Loc.T("Formation", "Sơ đồ"), formation));
+        settings.Children.Add(loadTactic); settings.Children.Add(loadStatus);
+        settings.Children.Add(Field(Loc.T("Style", "Lối đá"), style));
+        settings.Children.Add(read); settings.Children.Add(live);
+        settings.Children.Add(Section(Loc.T("FIND PLAYERS", "TÌM CẦU THỦ")));
+        settings.Children.Add(Field(Loc.T("Candidate pool", "Nguồn ứng viên"), scope));
+        settings.Children.Add(Field(Loc.T("Selected position's role", "Vai trò của vị trí đang chọn"), roles));
+        provenance.FontSize = 11.5; provenance.Foreground = UiKit.TextMuted;
+        settings.Children.Add(new Expander { Header = Loc.T("About this data", "Giới hạn dữ liệu"), Content = provenance, Background = Avalonia.Media.Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 0, 0) });
+        read.IsVisible = false;
         var library = new StackPanel { Spacing = 14, IsVisible = false, Children = { CommunityReferencePanel(name => formation.SelectedItem = name), FmBaseLibraryPanel(name => formation.SelectedItem = name) } }; root.Children.Add(library);
         source.SelectionChanged += (_, _) =>
         {
             library.IsVisible = source.SelectedIndex == 2;
-            live.IsVisible = read.IsVisible = source.SelectedIndex != 2;
+            liveAllowed = source.SelectedIndex != 2; live.IsVisible = liveAllowed && !string.IsNullOrWhiteSpace(live.Text);
+            read.IsVisible = source.SelectedIndex == 1; // only meaningful when the tactic comes from the save
             if (source.SelectedIndex == 1) live.Text = Loc.T("Pick My team, then Read tactic instructions from the game. Formation/roles aren't detected automatically yet.", "Chọn Đội của tôi rồi bấm Đọc chỉ đạo chiến thuật từ game. Sơ đồ/vai trò chưa tự nhận ra được.");
         };
         mine.Click += async (_, _) =>
