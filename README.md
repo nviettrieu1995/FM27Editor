@@ -189,12 +189,7 @@ AI assistance was used in developing this repository, including:
 
 ## Support
 
-If the editor helps your saves, you can support maintenance and updates:
-
-- [Ko-fi](https://ko-fi.com/quyduongvu) (card or PayPal)
-- Vietnamese bank transfer (VietQR, Vietcombank): scan with any Vietnamese banking or e-wallet app
-
-<img src="docs/images/donate-vietqr.png" alt="VietQR, Vietcombank" width="220">
+This fork is maintained by nviettrieu1995. Original editor by quyduongvu (see the fork notice above).
 
 ## License
 

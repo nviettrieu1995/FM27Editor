@@ -199,12 +199,7 @@ Dự án có sử dụng hỗ trợ của các mô hình AI trong quá trình ph
 
 ## Ủng hộ
 
-Nếu editor giúp ích cho bạn, có thể ủng hộ tác giả qua:
-
-- [Ko-fi](https://ko-fi.com/quyduongvu) (thẻ hoặc PayPal)
-- Chuyển khoản ngân hàng Việt Nam (VietQR, Vietcombank): quét bằng app ngân hàng hoặc ví điện tử bất kỳ
-
-<img src="docs/images/donate-vietqr.png" alt="VietQR, Vietcombank" width="220">
+Bản fork này do nviettrieu1995 duy trì. Editor gốc của quyduongvu (xem ghi chú fork ở đầu trang).
 
 ## Giấy phép
 
