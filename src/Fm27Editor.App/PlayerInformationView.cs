@@ -115,17 +115,58 @@ public sealed partial class MainWindow
 
         var rowsStack = new StackPanel { Spacing = 0 };
         Grid.SetIsSharedSizeScope(rowsStack, true);
-        int rowIdx = 0;
+        // Sections of the Personal page: each label goes to one card; reputation and looks become tiles.
+        var sections = new Dictionary<string, StackPanel>();
+        var sectionRows = new Dictionary<string, int>();
+        StackPanel SectionStack(string key)
+        {
+            if (sections.TryGetValue(key, out var s)) return s;
+            s = new StackPanel { Spacing = 0 };
+            Grid.SetIsSharedSizeScope(s, true);
+            return sections[key] = s;
+        }
+        static string SectionOf(string label) => label switch
+        {
+            "Born" or "Nationality" or "City Of Birth" or "Days in Country" => "Identity",
+            "Personality" or "Body Type" or "Ethnicity" => "Character",
+            "Home Reputation" or "Current Reputation" or "World Reputation" => "Reputation",
+            "Caps" or "Int Goals" or "Youth Caps" or "Youth Goals" or "Retired From Int. Foot." => "International",
+            "Asking Price" or "Retiring After Spell At Current Club" or "Planned Retirement" => "Club",
+            "Height" or "Hair Colour" or "Hair Length" or "Skin Colour" => "Appearance",
+            _ => "Other",
+        };
+        var tileHosts = new Dictionary<string, AdaptiveColumns>();
+        Control Tile(string label, Control value)
+        {
+            var body = new StackPanel { Spacing = 6 };
+            body.Children.Add(new TextBlock { Text = Loc.S(label), FontSize = 12, Foreground = UiKit.TextMuted, TextTrimming = TextTrimming.CharacterEllipsis });
+            value.HorizontalAlignment = HorizontalAlignment.Stretch;
+            value.MinHeight = 26;
+            body.Children.Add(value);
+            return new Border { Background = UiKit.SurfaceAlt, BorderBrush = UiKit.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 8), Child = body };
+        }
         var checks = new List<Func<bool>>();
         void Refresh() => UpdateScalarDraftState(player);
         void Row(string label, Control value)
         {
+            string section = SectionOf(label);
+            if (section is "Reputation" or "Appearance")
+            {
+                if (!tileHosts.TryGetValue(section, out var host))
+                {
+                    host = section == "Reputation" ? new AdaptiveColumns { MaximumColumns = 3, MinimumColumnWidth = 150, Gap = 10 } : new AdaptiveColumns { MaximumColumns = 4, MinimumColumnWidth = 130, Gap = 10 };
+                    tileHosts[section] = host;
+                    SectionStack(section).Children.Add(host);
+                }
+                host.Children.Add(Tile(label, value));
+                return;
+            }
             bool isCheck = value is CheckBox;
             string localized = Loc.S(label);
             var text = new TextBlock
             {
                 Text = localized,
-                MaxWidth = isCheck ? 210 : 114,
+                MaxWidth = isCheck ? 260 : 200,
                 FontSize = 12,
                 Foreground = UiKit.TextSecondary,
                 HorizontalAlignment = HorizontalAlignment.Left,
@@ -170,9 +211,11 @@ public sealed partial class MainWindow
                 line.Children.Add(value);
                 inner = line;
             }
-            rowsStack.Children.Add(new Border
+            int rowIdx = sectionRows.GetValueOrDefault(section);
+            sectionRows[section] = rowIdx + 1;
+            SectionStack(section).Children.Add(new Border
             {
-                Background = rowIdx++ % 2 == 1 ? UiKit.SurfaceZebra : Brushes.Transparent,
+                Background = rowIdx % 2 == 1 ? UiKit.SurfaceZebra : Brushes.Transparent,
                 Padding = new Thickness(6, 2, 6, 2),
                 Child = inner,
             });
@@ -222,7 +265,16 @@ public sealed partial class MainWindow
         {
             var field = PlayerFields.All.Single(f => f.Id == id);
             var label = id switch { "HomeReputation" => "Home Reputation", "CurrentReputation" => "Current Reputation", "WorldReputation" => "World Reputation", _ => field.Label };
-            Row(label, FieldControl(field, player, labelOverride: ""));
+            Control editor = FieldControl(field, player, labelOverride: "");
+            if (label.EndsWith("Reputation"))
+            {
+                int v = field.Read(player);
+                int half = (int)Math.Round(Math.Clamp(v / (double)Math.Max(1, field.Max), 0, 1) * 10);
+                var stars = new TextBlock { FontSize = 15, Foreground = UiKit.Brush("#FBBF24"), Text = new string('★', half / 2) + (half % 2 == 1 ? "⯪" : "") + new string('☆', 5 - half / 2 - half % 2) };
+                ToolTip.SetTip(stars, $"{v:N0} / {field.Max:N0}");
+                editor = new StackPanel { Spacing = 4, Children = { editor, stars } };
+            }
+            Row(label, editor);
         }
 
         foreach (var descriptor in SquadScalarDefinitions.Descriptors.Where(d => d.Field is PlayerField.AskingPrice or PlayerField.Caps or PlayerField.InternationalGoals or PlayerField.SubCaps or PlayerField.SubGoals))
@@ -319,7 +371,20 @@ public sealed partial class MainWindow
             Row("Planned Retirement", new TextBlock { Text = retirementDate, VerticalAlignment = VerticalAlignment.Center });
         }
 
-        panel.Children.Add(UiKit.Card("Personal Details", rowsStack));
+        Control? SectionCard(string key, string en, string vi) => sections.TryGetValue(key, out var s) ? UiKit.Card(Loc.T(en, vi), s) : null;
+        var topCards = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 300, Gap = 12 };
+        var midCards = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 300, Gap = 12 };
+        foreach (var (host, key, en, vi) in new[] {
+            (topCards, "Identity", "Identity", "Lý lịch"), (topCards, "Character", "Character & build", "Tính cách & thể hình"),
+            (midCards, "International", "International", "Đội tuyển quốc gia"), (midCards, "Club", "Club", "CLB") })
+            if (SectionCard(key, en, vi) is { } card) host.Children.Add(card);
+        rowsStack.Spacing = 12;
+        rowsStack.Children.Add(topCards);
+        if (SectionCard("Reputation", "Reputation", "Danh tiếng") is { } repCard) rowsStack.Children.Add(repCard);
+        rowsStack.Children.Add(midCards);
+        if (SectionCard("Appearance", "Appearance", "Ngoại hình") is { } lookCard) rowsStack.Children.Add(lookCard);
+        if (SectionCard("Other", "Other", "Thông tin khác") is { } otherCard) rowsStack.Children.Add(otherCard);
+        panel.Children.Add(rowsStack);
         bool SaveInformation()
         {
             int? newDays = null;

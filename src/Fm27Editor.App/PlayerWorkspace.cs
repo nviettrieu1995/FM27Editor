@@ -91,7 +91,7 @@ public sealed partial class MainWindow
         var originalOverview = (Grid)InformationSection(player);
         var personalColumn = originalOverview.Children.OfType<StackPanel>().Single(c => Grid.GetColumn(c) == 0);
         var personalEditor = personalColumn.Children[0]; personalColumn.Children.Remove(personalEditor);
-        personalEditor.Width = double.NaN; personalEditor.MaxWidth = 580;
+        personalEditor.Width = double.NaN; personalEditor.MaxWidth = 1200; personalEditor.HorizontalAlignment = HorizontalAlignment.Left;
         // The overview shows read-only highlights; the one set of attribute editors lives on the attributes page.
         var overviewPage = ConceptPlayerOverview(player, draft, () => NavigatePlayerSection("Personal"));
         var attributeColumns = originalOverview.Children.OfType<StackPanel>().Where(c => Grid.GetColumn(c) > 0).ToArray();

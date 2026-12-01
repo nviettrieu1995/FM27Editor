@@ -718,6 +718,8 @@ public static partial class Loc
         m["FIFA Ranking Points"] = "Điểm xếp hạng FIFA";
         m["Year Affiliated to FIFA"] = "Năm gia nhập FIFA";
         m["Youth Caps"] = "Khoác áo ĐT trẻ";
+        m["Int Goals"] = "Bàn thắng ĐTQG";
+        m["Youth Goals"] = "Bàn thắng ĐT trẻ";
         m["Women's Attendance"] = "Khán giả bóng đá nữ";
         m["Age Rule"] = "Quy định độ tuổi";
         m["Substitution Rules"] = "Quy định thay người";

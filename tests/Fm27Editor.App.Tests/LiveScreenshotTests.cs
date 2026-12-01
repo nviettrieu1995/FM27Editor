@@ -56,6 +56,9 @@ public class LiveScreenshotTests
                 foreach (var (section, file) in new[] { ("Attributes", "03-attributes.png"), ("Preferred Moves", "04-traits.png"),
                     ("Scout Report", "05-scout-report.png"), ("Development Forecast", "06-development.png"), ("Potential Scout", "07-potential.png") })
                 { navigate.Invoke(main, [section]); Shot(file); }
+                typeof(MainWindow).GetField("compareWith", Private)!.SetValue(main, players.First(p => p.DisplayName != star.DisplayName && p.CurrentAbility > 150).Address);
+                foreach (var (section, file) in new[] { ("Personal", "07a-personal.png"), ("Comparison", "07b-comparison.png") })
+                { navigate.Invoke(main, [section]); Shot(file); }
                 var show = typeof(MainWindow).GetMethod("ShowModule", Private)!;
                 show.Invoke(main, ["Squad Builder"]); Shot("08-squad-builder.png");
                 show.Invoke(main, ["Tactics Rating"]); Shot("09-tactics-rating.png");

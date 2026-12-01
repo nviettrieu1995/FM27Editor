@@ -1882,7 +1882,7 @@ public sealed partial class MainWindow : Window
         {
             var value = new TextBlock
             {
-                Text = field.Read(player).ToString("N0"),
+                Text = field.Kind == FieldKind.Date ? (field.Read(player) is var born and not 0 ? DateSetting.Format(DateField.FromInt(born)) : "") : field.Read(player).ToString("N0"),
                 Margin = new Thickness(6, 0, 2, 0),
                 FontSize = 13,
                 FontWeight = FontWeight.SemiBold,
