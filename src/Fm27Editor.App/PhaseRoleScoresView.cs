@@ -37,7 +37,7 @@ public sealed partial class MainWindow
     Control RoleScoresPanel(PlayerDraft draft)
     {
         var root = new StackPanel { Spacing = 8 };
-        root.Children.Add(ScreenLayout.Heading("Đánh giá vai trò", "Chọn vị trí để xem điểm theo từng pha bóng và bộ thuộc tính được dùng để đánh giá."));
+        root.Children.Add(ScreenLayout.Heading(Loc.T("Role ratings", "Đánh giá vai trò"), Loc.T("Pick a position to see scores per phase of play and the attributes used.", "Chọn vị trí để xem điểm theo từng pha bóng và các chỉ số dùng để chấm.")));
         var source = new TextBlock { Foreground = UiKit.TextMuted, TextWrapping = TextWrapping.Wrap };
         var content = new ContentControl();
         var import = new Button { Content = Loc.S("Choose role catalog…") };

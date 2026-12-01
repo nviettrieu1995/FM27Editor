@@ -16,30 +16,30 @@ internal static class WonderkidRoleGuide
         .Where(p => player.Position(p) >= 2).OrderByDescending(player.Position).Select(p => new WonderkidPositionOption(p, player.Position(p))).ToArray();
     public static string PositionName(PlayerPosition p) => p switch
     {
-        PlayerPosition.Goalkeeper => "Thủ môn (GK)", PlayerPosition.DefenderCentral => "Trung vệ (CB)",
-        PlayerPosition.DefenderLeft => "Hậu vệ trái (LB)", PlayerPosition.DefenderRight => "Hậu vệ phải (RB)",
-        PlayerPosition.WingBackLeft => "Hậu vệ cánh trái (LWB)", PlayerPosition.WingBackRight => "Hậu vệ cánh phải (RWB)",
-        PlayerPosition.DefensiveMidfielder => "Tiền vệ phòng ngự (DM)", PlayerPosition.MidfielderCentral => "Tiền vệ trung tâm (CM)",
-        PlayerPosition.MidfielderLeft => "Tiền vệ trái (LM)", PlayerPosition.MidfielderRight => "Tiền vệ phải (RM)",
-        PlayerPosition.AttackingMidCentral => "Tiền vệ công trung lộ (AM)", PlayerPosition.AttackingMidLeft => "Tiền đạo cánh trái (LW)",
-        PlayerPosition.AttackingMidRight => "Tiền đạo cánh phải (RW)", _ => "Tiền đạo (ST)",
+        PlayerPosition.Goalkeeper => Loc.T("Goalkeeper (GK)", "Thủ môn (GK)"), PlayerPosition.DefenderCentral => Loc.T("Centre-back (CB)", "Trung vệ (CB)"),
+        PlayerPosition.DefenderLeft => Loc.T("Left back (LB)", "Hậu vệ trái (LB)"), PlayerPosition.DefenderRight => Loc.T("Right back (RB)", "Hậu vệ phải (RB)"),
+        PlayerPosition.WingBackLeft => Loc.T("Left wing-back (LWB)", "Hậu vệ cánh trái (LWB)"), PlayerPosition.WingBackRight => Loc.T("Right wing-back (RWB)", "Hậu vệ cánh phải (RWB)"),
+        PlayerPosition.DefensiveMidfielder => Loc.T("Defensive midfielder (DM)", "Tiền vệ phòng ngự (DM)"), PlayerPosition.MidfielderCentral => Loc.T("Central midfielder (CM)", "Tiền vệ trung tâm (CM)"),
+        PlayerPosition.MidfielderLeft => Loc.T("Left midfielder (LM)", "Tiền vệ trái (LM)"), PlayerPosition.MidfielderRight => Loc.T("Right midfielder (RM)", "Tiền vệ phải (RM)"),
+        PlayerPosition.AttackingMidCentral => Loc.T("Attacking midfielder (AM)", "Tiền vệ tấn công (AM)"), PlayerPosition.AttackingMidLeft => Loc.T("Left winger (LW)", "Tiền đạo cánh trái (LW)"),
+        PlayerPosition.AttackingMidRight => Loc.T("Right winger (RW)", "Tiền đạo cánh phải (RW)"), _ => Loc.T("Striker (ST)", "Tiền đạo (ST)"),
     };
-    public static string Duty(RoleDefinition r) => r.Name.Contains("Cover", StringComparison.Ordinal) ? "Bọc lót"
-        : r.Name.Contains("Stopper", StringComparison.Ordinal) ? "Dập"
-        : r.Code.EndsWith("(A)", StringComparison.Ordinal) ? "Tấn công"
-        : r.Code.EndsWith("(S)", StringComparison.Ordinal) ? "Hỗ trợ" : "Phòng ngự";
+    public static string Duty(RoleDefinition r) => r.Name.Contains("Cover", StringComparison.Ordinal) ? Loc.T("Cover", "Bọc lót")
+        : r.Name.Contains("Stopper", StringComparison.Ordinal) ? Loc.T("Stopper", "Dâng lên dập")
+        : r.Code.EndsWith("(A)", StringComparison.Ordinal) ? Loc.T("Attack", "Tấn công")
+        : r.Code.EndsWith("(S)", StringComparison.Ordinal) ? Loc.T("Support", "Hỗ trợ") : Loc.T("Defence", "Phòng ngự");
     public static string Name(RoleDefinition r) => r.Code.Split(' ')[0] switch
     {
-        "AM" => "Tiền vệ công", "AP" => "Tiền vệ kiến thiết nâng cao", "DLP" => "Tiền vệ kiến thiết lùi sâu",
-        "CM" => "Tiền vệ trung tâm", "DM" => "Tiền vệ phòng ngự", "BBM" => "Tiền vệ con thoi", "BWM" => "Tiền vệ thu hồi bóng",
-        "MEZ" => "Mezzala", "CAR" => "Carrilero", "RPM" => "Tiền vệ kiến thiết cơ động", "REG" => "Regista", "HB" => "Half Back",
-        "GK" => "Thủ môn", "SK" => "Thủ môn quét", "CD" => "Trung vệ", "BPD" => "Trung vệ phát động bóng",
-        "NCB" => "Trung vệ phá bóng", "WCB" => "Trung vệ lệch cánh", "L" => "Libero", "FB" => "Hậu vệ biên", "WB" => "Hậu vệ cánh",
-        "CWB" => "Hậu vệ cánh toàn diện", "IWB" => "Hậu vệ cánh bó trong", "NFB" => "Hậu vệ biên an toàn",
-        "W" => "Cầu thủ chạy cánh", "IW" => "Cầu thủ chạy cánh nghịch", "IF" => "Tiền đạo cánh bó trong", "WM" => "Tiền vệ cánh", "DW" => "Cầu thủ cánh phòng ngự",
-        "WP" => "Tiền vệ kiến thiết cánh", "WTM" => "Tiền đạo mục tiêu lệch cánh", "RMD" => "Raumdeuter",
-        "AF" => "Tiền đạo nâng cao", "P" => "Tiền đạo săn bàn", "PF" => "Tiền đạo pressing", "DLF" => "Tiền đạo lùi sâu", "CF" => "Tiền đạo toàn diện",
-        "TF" or "TM" => "Tiền đạo mục tiêu", "FN" or "F9" => "Số 9 ảo", "SS" => "Tiền đạo ẩn", "T" => "Trequartista",
+        "AM" => Loc.T("Attacking midfielder", "Tiền vệ tấn công"), "AP" => Loc.T("Advanced playmaker", "Nhạc trưởng dâng cao"), "DLP" => Loc.T("Deep-lying playmaker", "Nhạc trưởng lùi sâu"),
+        "CM" => Loc.T("Central midfielder", "Tiền vệ trung tâm"), "DM" => Loc.T("Defensive midfielder", "Tiền vệ phòng ngự"), "BBM" => Loc.T("Box-to-box midfielder", "Tiền vệ con thoi"), "BWM" => Loc.T("Ball-winning midfielder", "Tiền vệ đánh chặn"),
+        "MEZ" => "Mezzala", "CAR" => "Carrilero", "RPM" => Loc.T("Roaming playmaker", "Nhạc trưởng di động"), "REG" => "Regista", "HB" => "Half Back",
+        "GK" => Loc.T("Goalkeeper", "Thủ môn"), "SK" => Loc.T("Sweeper keeper", "Thủ môn quét"), "CD" => Loc.T("Centre-back", "Trung vệ"), "BPD" => Loc.T("Ball-playing defender", "Trung vệ chơi bóng"),
+        "NCB" => Loc.T("No-nonsense centre-back", "Trung vệ phá bóng"), "WCB" => Loc.T("Wide centre-back", "Trung vệ lệch biên"), "L" => "Libero", "FB" => Loc.T("Full-back", "Hậu vệ biên"), "WB" => Loc.T("Wing-back", "Hậu vệ cánh"),
+        "CWB" => Loc.T("Complete wing-back", "Hậu vệ cánh toàn diện"), "IWB" => Loc.T("Inverted wing-back", "Hậu vệ cánh bó vào trong"), "NFB" => Loc.T("No-nonsense full-back", "Hậu vệ biên an toàn"),
+        "W" => Loc.T("Winger", "Tiền vệ chạy cánh"), "IW" => Loc.T("Inverted winger", "Cầu thủ chạy cánh nghịch chân"), "IF" => Loc.T("Inside forward", "Tiền đạo cánh bó vào trong"), "WM" => Loc.T("Wide midfielder", "Tiền vệ cánh"), "DW" => Loc.T("Defensive winger", "Cầu thủ cánh thiên phòng ngự"),
+        "WP" => Loc.T("Wide playmaker", "Nhạc trưởng dạt cánh"), "WTM" => Loc.T("Wide target forward", "Tiền đạo mục tiêu dạt cánh"), "RMD" => "Raumdeuter",
+        "AF" => Loc.T("Advanced forward", "Tiền đạo cắm dâng cao"), "P" => Loc.T("Poacher", "Sát thủ vòng cấm"), "PF" => Loc.T("Pressing forward", "Tiền đạo pressing"), "DLF" => Loc.T("Deep-lying forward", "Tiền đạo lùi sâu"), "CF" => Loc.T("Complete forward", "Tiền đạo toàn diện"),
+        "TF" or "TM" => Loc.T("Target forward", "Tiền đạo mục tiêu"), "FN" or "F9" => Loc.T("False nine", "Số 9 ảo"), "SS" => Loc.T("Shadow striker", "Tiền đạo ẩn"), "T" => "Trequartista",
         _ => r.Name.Split(" (")[0],
     };
     public static string Explain(PlayerRecord p, RoleDefinition role, PlayerPosition position, TacticalStyle style)
@@ -48,16 +48,16 @@ internal static class WonderkidRoleGuide
         string Attr(PlayerAttribute a) => $"{ScoutingLabels.Attribute(a)} {p.Attribute(a)}";
         string operation = Duty(role) switch
         {
-            "Tấn công" => "Ưu tiên tạo đột biến, xâm nhập hoặc kết thúc pha bóng; cần các vai trò hỗ trợ phía sau.",
-            "Hỗ trợ" => "Ưu tiên liên kết các tuyến, tạo điểm nhận/chuyền và hỗ trợ đồng đội ở gần.",
-            "Bọc lót" => "Ưu tiên che khoảng trống sau đồng đội; cần đọc tình huống và tốc độ hồi phục.",
-            "Dập" => "Ưu tiên bước lên tranh chấp; cần đồng đội bọc khoảng trống phía sau.",
-            _ => "Ưu tiên giữ cấu trúc phòng ngự và hạn chế để lộ khoảng trống khi mất bóng.",
+            var d when d == Loc.T("Attack", "Tấn công") => Loc.T("Focus on creating danger, getting into the box or finishing moves; needs support roles behind.", "Chuyên tạo đột biến, xâm nhập vòng cấm hoặc dứt điểm; cần người hỗ trợ phía sau."),
+            var d when d == Loc.T("Support", "Hỗ trợ") => Loc.T("Focus on linking the lines, offering a passing option and helping nearby teammates.", "Chuyên kết nối các tuyến, làm điểm nhận chuyền và hỗ trợ đồng đội gần đó."),
+            var d when d == Loc.T("Cover", "Bọc lót") => Loc.T("Focus on covering space behind teammates; needs reading of the game and recovery pace.", "Chuyên bọc lót khoảng trống sau lưng đồng đội; cần đọc tình huống tốt và tốc độ lui về."),
+            var d when d == Loc.T("Stopper", "Dâng lên dập") => Loc.T("Focus on stepping up to challenge; needs teammates covering the space behind.", "Chuyên dâng lên tranh chấp; cần đồng đội bọc khoảng trống phía sau."),
+            _ => Loc.T("Focus on keeping the defensive shape and not leaving gaps when the ball is lost.", "Chuyên giữ cự ly phòng ngự, tránh để lộ khoảng trống khi mất bóng."),
         };
-        return $"{Name(role)} — {Duty(role)} ({role.Code})\n{role.Name}\n{operation}\nĐộ quen vị trí {p.Position(position)}/20 · Hợp role/tactics hiện tại {rating.Grade} {rating.Score:0.0}/100\n" +
-            $"Chỉ số trọng tâm (trọng số 3): {string.Join(", ", role.Primary.Select(Attr))}\nChỉ số hỗ trợ (trọng số 2): {string.Join(", ", role.Secondary.Select(Attr))}\n" +
-            $"Yêu cầu phong cách {style}: {string.Join(", ", TacticalScout.Demands(style).Select(ScoutingLabels.Attribute))}\n" +
-            (rating.Risks.Count == 0 ? "Không có cảnh báo theo ngưỡng role hiện tại." : "Điểm cần bù: " + string.Join("; ", rating.Risks)) +
-            "\nĐây là mô hình role của editor; không tự thay vị trí, chân thuận hoặc nhiệm vụ trong tactics của game.";
+        return Loc.T($"{Name(role)} — {Duty(role)} ({role.Code})\n{role.Name}\n{operation}\nPosition familiarity {p.Position(position)}/20 · Fit with current role/tactic {rating.Grade} {rating.Score:0.0}/100\n", $"{Name(role)} — {Duty(role)} ({role.Code})\n{role.Name}\n{operation}\nĐộ quen vị trí {p.Position(position)}/20 · Độ hợp vai trò/chiến thuật hiện tại {rating.Grade} {rating.Score:0.0}/100\n") +
+            Loc.T($"Key attributes (weight 3): {string.Join(", ", role.Primary.Select(Attr))}\nSupporting attributes (weight 2): {string.Join(", ", role.Secondary.Select(Attr))}\n", $"Chỉ số trọng tâm (trọng số 3): {string.Join(", ", role.Primary.Select(Attr))}\nChỉ số hỗ trợ (trọng số 2): {string.Join(", ", role.Secondary.Select(Attr))}\n") +
+            Loc.T($"{style} style demands: {string.Join(", ", TacticalScout.Demands(style).Select(ScoutingLabels.Attribute))}\n", $"Lối chơi {style} cần: {string.Join(", ", TacticalScout.Demands(style).Select(ScoutingLabels.Attribute))}\n") +
+            (rating.Risks.Count == 0 ? Loc.T("No warnings for the current role's thresholds.", "Không có cảnh báo nào theo ngưỡng của vai trò hiện tại.") : Loc.T("Needs work: ", "Cần bù thêm:") + string.Join("; ", rating.Risks)) +
+            Loc.T("\nThis is the editor's role model; it doesn't change position, preferred foot or duties in the game's tactic.", "\nĐây là cách editor tự chấm vai trò; không tự đổi vị trí, chân thuận hay nhiệm vụ trong chiến thuật của game.");
     }
 }

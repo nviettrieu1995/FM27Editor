@@ -28,11 +28,11 @@ public sealed partial class MainWindow
     {
         var dot = new Avalonia.Controls.Shapes.Ellipse { Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Center };
         var text = new TextBlock { FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center };
-        var undo = new Button { Content = "Hoàn tác…", MinHeight = 34, Padding = new Thickness(16, 6), IsEnabled = backend.State.Status == ConnectionStatus.Connected };
-        ToolTip.SetTip(undo, "Mở lịch sử chỉnh sửa để hoàn tác thay đổi đã ghi vào game. Thay đổi chưa áp dụng dùng Đặt lại.");
+        var undo = new Button { Content = Loc.T("Undo…", "Hoàn tác…"), MinHeight = 34, Padding = new Thickness(16, 6), IsEnabled = backend.State.Status == ConnectionStatus.Connected };
+        ToolTip.SetTip(undo, Loc.T("Open edit history to undo changes already written to the game. Use Reset for changes not applied yet.", "Mở lịch sử để hoàn tác những thay đổi đã ghi vào game. Thay đổi chưa áp dụng thì dùng Đặt lại."));
         undo.Click += async (_, _) => await ShowEditHistoryAsync();
-        var reset = new Button { Content = "Đặt lại", MinHeight = 34, Padding = new Thickness(16, 6) };
-        ToolTip.SetTip(reset, "Bỏ mọi thay đổi chưa lưu của cầu thủ này (có hỏi lại).");
+        var reset = new Button { Content = Loc.T("Reset", "Đặt lại"), MinHeight = 34, Padding = new Thickness(16, 6) };
+        ToolTip.SetTip(reset, Loc.T("Drop all unsaved changes for this player (asks first).", "Bỏ mọi thay đổi chưa lưu của cầu thủ này (có hỏi lại)."));
         reset.Click += async (_, _) =>
         {
             // Same choice as leaving a dirty tab: save, discard or keep editing.
@@ -42,8 +42,8 @@ public sealed partial class MainWindow
                 case 1: ResetPlayerDrafts(player); break;
             }
         };
-        var apply = new Button { Content = "Áp dụng", MinHeight = 34, Padding = new Thickness(20, 6), Classes = { "accent" } };
-        ToolTip.SetTip(apply, "Ghi các thay đổi vào game (Ctrl+S).");
+        var apply = new Button { Content = Loc.T("Apply", "Áp dụng"), MinHeight = 34, Padding = new Thickness(20, 6), Classes = { "accent" } };
+        ToolTip.SetTip(apply, Loc.T("Write the changes to the game (Ctrl+S).", "Ghi thay đổi vào game (Ctrl+S)."));
         apply.Click += (_, _) => SaveCurrentEntity();
         var state = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { dot, text } };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { undo, reset, apply } };
@@ -64,7 +64,7 @@ public sealed partial class MainWindow
 
     void ShowActionBar(ActionBarParts parts, bool dirty)
     {
-        parts.Text.Text = !dirty ? "Không có thay đổi chưa lưu" : lastDraftCount > 0 ? $"Đã có thay đổi ({lastDraftCount})" : "Có thay đổi chưa lưu";
+        parts.Text.Text = !dirty ? Loc.T("No unsaved changes", "Không có thay đổi chưa lưu") : lastDraftCount > 0 ? Loc.T($"Changes pending ({lastDraftCount})", $"Có thay đổi ({lastDraftCount})") : Loc.T("Unsaved changes", "Có thay đổi chưa lưu");
         parts.Dot.Fill = UiKit.Brush(dirty ? "#F59E0B" : "#4ADE80");
         parts.Reset.IsEnabled = parts.Apply.IsEnabled = dirty;
     }
@@ -76,6 +76,6 @@ public sealed partial class MainWindow
         foreach (var key in contractDrafts.Where(c => c.Value.Player.Address == player.Address).Select(c => c.Key).ToArray()) contractDrafts.Remove(key);
         SetActiveTabDirty(false);
         RenderEditor();
-        status.Text = "Đã bỏ các thay đổi chưa lưu.";
+        status.Text = Loc.T("Unsaved changes dropped.", "Đã bỏ các thay đổi chưa lưu.");
     }
 }

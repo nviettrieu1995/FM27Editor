@@ -63,9 +63,9 @@ internal static class WorkspaceTabs
                 try { hosts[index].Content = pages[index].Build(); }
                 catch (Exception ex)
                 {
-                    var retry = new Button { Content = "Thử lại", HorizontalAlignment = HorizontalAlignment.Left };
+                    var retry = new Button { Content = Loc.T("Retry", "Thử lại"), HorizontalAlignment = HorizontalAlignment.Left };
                     retry.Click += (_, _) => { hosts[index].Content = null; Select(index); };
-                    hosts[index].Content = new StackPanel { Spacing = 10, Children = { ScreenLayout.Empty("Không mở được mục này", UserMessage.For(ex)), retry } };
+                    hosts[index].Content = new StackPanel { Spacing = 10, Children = { ScreenLayout.Empty(Loc.T("Couldn't open this section", "Không mở được mục này"), UserMessage.For(ex)), retry } };
                 }
             }
             changed?.Invoke(index);

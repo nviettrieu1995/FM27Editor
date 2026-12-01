@@ -37,8 +37,8 @@ internal static class ConceptUi
             Padding = new Thickness(0), BorderThickness = new Thickness(0),
             Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
-        Avalonia.Automation.AutomationProperties.SetName(button, $"Chỉnh sửa {title}");
-        ToolTip.SetTip(button, $"Chỉnh sửa {title} · Enter hoặc Space");
+        Avalonia.Automation.AutomationProperties.SetName(button, Loc.T($"Edit {title}", $"Sửa {title}"));
+        ToolTip.SetTip(button, Loc.T($"Edit {title} · Enter or Space", $"Sửa {title} · Enter hoặc Space"));
         void Refresh() { bool active = button.IsPointerOver || button.IsKeyboardFocusWithin; pencil.Opacity = active ? 1 : 0; card.BorderBrush = active ? UiKit.Brush("#9F3FFF") : UiKit.BorderSubtle; }
         button.PointerEntered += (_, _) => Refresh(); button.PointerExited += (_, _) => Refresh();
         button.GotFocus += (_, _) => Refresh(); button.LostFocus += (_, _) => Refresh();

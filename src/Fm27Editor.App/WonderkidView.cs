@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     {
         var current = draft.PreviewPlayer();
         var panel = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
-        panel.Children.Add(ScreenLayout.Heading("Make Wonderkid", "1. Chọn ngân sách và vai trò   →   2. Xem phương án   →   3. Đưa vào bản nháp"));
+        panel.Children.Add(ScreenLayout.Heading("Make Wonderkid", Loc.T("1. Pick budget and role   →   2. Preview   →   3. Put in draft", "1. Chọn ngân sách và vai trò   →   2. Xem trước   →   3. Đưa vào bản nháp")));
         var settings = WonderkidSettingsStore.Load();
         var level = new ComboBox { ItemsSource = Enum.GetValues<BuffLevel>(), SelectedItem = BuffLevel.Normal, MinWidth = 115 };
         var low = ScoutNumber(1, 200, settings[BuffLevel.Normal].Minimum);
@@ -28,7 +28,7 @@ public sealed partial class MainWindow
         var pa = ScoutNumber(1, 200, current.PotentialAbility is >= 1 and <= 200 ? current.PotentialAbility : 180);
         var positions = WonderkidRoleGuide.Positions(current);
         var position = new ComboBox { ItemsSource = positions, SelectedItem = positions.FirstOrDefault(), MinWidth = 290 };
-        var duty = new ComboBox { ItemsSource = new[] { "Tất cả nhiệm vụ", "Tấn công", "Hỗ trợ", "Phòng ngự", "Bọc lót", "Dập" }, SelectedIndex = 0, MinWidth = 150 };
+        var duty = new ComboBox { ItemsSource = new[] { Loc.T("All duties", "Tất cả nhiệm vụ"), Loc.T("Attack", "Tấn công"), Loc.T("Support", "Hỗ trợ"), Loc.T("Defence", "Phòng ngự"), Loc.T("Cover", "Bọc lót"), Loc.T("Stopper", "Dâng lên dập") }, SelectedIndex = 0, MinWidth = 150 };
         var tacticalStyle = new ComboBox { ItemsSource = Enum.GetValues<TacticalStyle>(), SelectedItem = TacticalStyle.Balanced, MinWidth = 155 };
         ScreenLayout.ScoutPicker(tacticalStyle);
         var role = new ComboBox { MinWidth = 420, MaxWidth = 640 };
@@ -36,11 +36,11 @@ public sealed partial class MainWindow
         var suggestedTraits = ScoutText("");
         void ExplainRole()
         {
-            if (position.SelectedItem is not WonderkidPositionOption pos || role.SelectedItem is not WonderkidRoleOption chosen) { roleExplanation.Text = "Không có role phù hợp bộ lọc nhiệm vụ này."; suggestedTraits.Text = ""; return; }
+            if (position.SelectedItem is not WonderkidPositionOption pos || role.SelectedItem is not WonderkidRoleOption chosen) { roleExplanation.Text = Loc.T("No role matches this duty filter.", "Không có vai trò nào khớp với nhiệm vụ đã lọc."); suggestedTraits.Text = ""; return; }
             roleExplanation.Text = WonderkidRoleGuide.Explain(current, chosen.Definition, pos.Position, (TacticalStyle)tacticalStyle.SelectedItem!);
             var attrs = Enum.GetValues<PlayerAttribute>().ToDictionary(a => a, current.Attribute);
             ulong suggestions = WonderkidGenerator.Traits(0, chosen.Definition, pos.Position, attrs);
-            suggestedTraits.Text = "Traits gợi ý theo role và chỉ số hiện tại: " + string.Join(", ", Enumerable.Range(0, PreferredMovesAccess.Count).Where(i => (suggestions & (1UL << i)) != 0).Select(PreferredMovesLabels.Display)) + ". Phương án random sẽ tính lại theo thuộc tính mới.";
+            suggestedTraits.Text = Loc.T("Suggested moves for the role and current attributes: ", "Thói quen gợi ý theo vai trò và chỉ số hiện tại:") + string.Join(", ", Enumerable.Range(0, PreferredMovesAccess.Count).Where(i => (suggestions & (1UL << i)) != 0).Select(PreferredMovesLabels.Display)) + Loc.T(". A random set will recalculate from the new attributes.", ". Bản random sẽ tính lại theo chỉ số mới.");
         }
         void RefreshRoles()
         {
@@ -51,25 +51,25 @@ public sealed partial class MainWindow
             role.SelectedItem = available.FirstOrDefault(); ExplainRole();
         }
         RefreshRoles();
-        var traits = new CheckBox { Content = "Phối traits theo vai trò", IsChecked = true, IsEnabled = player.PreferredMoveBits is not null };
+        var traits = new CheckBox { Content = Loc.T("Add role-based preferred moves", "Thêm thói quen hợp vai trò"), IsChecked = true, IsEnabled = player.PreferredMoveBits is not null };
         var form = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (var c in new[] { ScoutField("Mức buff", level), ScoutField("CA từ", low), ScoutField("CA đến", high), ScoutField("Trần PA", pa) })
+        foreach (var c in new[] { ScoutField(Loc.T("Boost level", "Mức buff"), level), ScoutField(Loc.T("CA from", "CA từ"), low), ScoutField(Loc.T("CA to", "CA đến"), high), ScoutField(Loc.T("PA ceiling", "Trần PA"), pa) })
         { c.Margin = new Thickness(0, 0, 12, 0); form.Children.Add(c); }
         panel.Children.Add(form);
-        panel.Children.Add(new WrapPanel { Children = { ScoutField("Vị trí sở trường / độ quen", position), ScoutField("Nhiệm vụ", duty), ScoutField("Phong cách tactics tham chiếu", tacticalStyle) } });
-        panel.Children.Add(ScoutField("Vai trò — sắp theo mức phù hợp hiện tại", role));
-        panel.Children.Add(new Expander { Header = "Xem cách vận hành, chỉ số và traits gợi ý", HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = new StackPanel { Spacing = 8, Children = { UiKit.Card("Cách vận hành và bộ thuộc tính", roleExplanation), suggestedTraits } } });
+        panel.Children.Add(new WrapPanel { Children = { ScoutField(Loc.T("Natural position / familiarity", "Vị trí sở trường / độ quen"), position), ScoutField(Loc.T("Duty", "Nhiệm vụ"), duty), ScoutField(Loc.T("Reference tactic style", "Lối đá tham khảo"), tacticalStyle) } });
+        panel.Children.Add(ScoutField(Loc.T("Roles — sorted by current fit", "Vai trò — xếp theo độ hợp hiện tại"), role));
+        panel.Children.Add(new Expander { Header = Loc.T("See how it works, the attributes and suggested moves", "Xem cách vận hành, chỉ số và thói quen gợi ý"), HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = new StackPanel { Spacing = 8, Children = { UiKit.Card(Loc.T("How it works and the attributes", "Cách vận hành và bộ chỉ số"), roleExplanation), suggestedTraits } } });
         panel.Children.Add(traits);
-        panel.Children.Add(ScoutText("CA tối đa bị giới hạn bởi PA. Thuộc tính được cân theo RCA ước tính; giữ nguyên tuổi, vị trí và hai chân. Chọn role phù hợp vị trí. Save trên thanh công cụ mới ghi vào game."));
+        panel.Children.Add(ScoutText(Loc.T("Max CA is capped by PA. Attributes are balanced to the estimated RCA; age, positions and feet stay the same. Pick a role that fits the position. Only Save on the toolbar writes to the game.", "CA tối đa không vượt PA. Chỉ số được cân theo RCA ước tính; giữ nguyên tuổi, vị trí và hai chân. Chọn vai trò hợp với vị trí. Chỉ khi bấm Lưu trên thanh công cụ mới ghi vào game.")));
         var message = ScoutText(""); panel.Children.Add(message);
         var preview = ToolGrid.Create(); preview.Height = 340;
-        ScoutColumn(preview, "Thuộc tính", "Attribute", 220); ScoutColumn(preview, "Hiện tại", "Before"); ScoutColumn(preview, "Dự kiến", "After");
+        ScoutColumn(preview, Loc.T("Attribute", "Chỉ số"), "Attribute", 220); ScoutColumn(preview, Loc.T("Now", "Hiện tại"), "Before"); ScoutColumn(preview, Loc.T("Projected", "Dự kiến"), "After");
         var traitText = ScoutText("");
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var generate = new Button { Content = "Random / xem trước" };
-        var stage = new Button { Content = "Đưa vào bản nháp", IsEnabled = false, Classes = { "accent" } };
-        var saveSettings = new Button { Content = "Lưu khoảng CA cho mức này" };
+        var generate = new Button { Content = Loc.T("Random / preview", "Random / xem trước") };
+        var stage = new Button { Content = Loc.T("Put in draft", "Đưa vào bản nháp"), IsEnabled = false, Classes = { "accent" } };
+        var saveSettings = new Button { Content = Loc.T("Save CA range for this level", "Lưu khoảng CA cho mức này") };
         WonderkidPlan? plan = null;
         int previewRevision = -1;
         void Invalidate() { plan = null; stage.IsEnabled = false; preview.ItemsSource = null; traitText.Text = ""; }
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
             try
             {
                 var band = new AbilityBand((int)(low.Value ?? 0), (int)(high.Value ?? 0)); band.Validate();
-                settings[(BuffLevel)level.SelectedItem!] = band; WonderkidSettingsStore.Save(settings); message.Text = "Đã lưu settings.";
+                settings[(BuffLevel)level.SelectedItem!] = band; WonderkidSettingsStore.Save(settings); message.Text = Loc.T("Settings saved.", "Đã lưu thiết lập.");
             }
             catch (Exception ex) { message.Text = UserMessage.For(ex); }
         };
@@ -94,14 +94,14 @@ public sealed partial class MainWindow
             try
             {
                 Invalidate();
-                if (position.SelectedItem is not WonderkidPositionOption pos || role.SelectedItem is not WonderkidRoleOption chosen) throw new InvalidOperationException("Chọn vị trí và vai trò.");
+                if (position.SelectedItem is not WonderkidPositionOption pos || role.SelectedItem is not WonderkidRoleOption chosen) throw new InvalidOperationException(Loc.T("Pick a position and role.", "Chọn vị trí và vai trò."));
                 var definition = chosen.Definition;
                 var snapshot = draft.PreviewPlayer();
                 plan = WonderkidGenerator.Generate(snapshot, definition, pos.Position, new((int)(low.Value ?? 0), (int)(high.Value ?? 0)), (int)(pa.Value ?? 0), Random.Shared.Next(), (TacticalStyle)tacticalStyle.SelectedItem!, draft.Original);
                 previewRevision = draft.Revision;
                 message.Text = $"CA {snapshot.CurrentAbility} → {plan.CurrentAbility} | PA {snapshot.PotentialAbility} → {plan.PotentialAbility} | RCA {plan.RecommendedAbility}\n{plan.Signature}";
                 preview.ItemsSource = plan.Attributes.Select(a => new WonderkidAttributeRow(ScoutingLabels.Attribute(a.Key), snapshot.Attribute(a.Key), a.Value)).ToArray();
-                traitText.Text = traits.IsChecked == true ? "Traits dự kiến: " + string.Join(", ", Enumerable.Range(0, PreferredMovesAccess.Count).Where(i => (plan.PreferredMoves & (1UL << i)) != 0).Select(PreferredMovesLabels.Display)) : "Giữ nguyên traits.";
+                traitText.Text = traits.IsChecked == true ? Loc.T("Projected moves: ", "Thói quen dự kiến:") + string.Join(", ", Enumerable.Range(0, PreferredMovesAccess.Count).Where(i => (plan.PreferredMoves & (1UL << i)) != 0).Select(PreferredMovesLabels.Display)) : Loc.T("Moves unchanged.", "Giữ nguyên thói quen.");
                 stage.IsEnabled = true;
             }
             catch (Exception ex) { message.Text = UserMessage.For(ex); }
@@ -111,10 +111,10 @@ public sealed partial class MainWindow
             try
             {
                 if (plan is null || selected?.Address != player.Address || drafts.GetValueOrDefault(player.Address) != draft) return;
-                if (previewRevision != draft.Revision) throw new InvalidOperationException("Bản nháp đã thay đổi. Bấm tạo lại preview trước khi áp dụng.");
+                if (previewRevision != draft.Revision) throw new InvalidOperationException(Loc.T("The draft changed. Regenerate the preview before applying.", "Bản nháp đã đổi. Bấm tạo lại bản xem trước rồi hãy áp dụng."));
                 draft.StageWonderkid(plan, traits.IsChecked == true ? player.PreferredMoveBits : null);
                 MarkSection(player, "Make Wonderkid", true); pendingSection = "Information"; RenderEditor();
-                status.Text = "Wonderkid đã vào bản nháp. Bấm Save để áp dụng.";
+                status.Text = Loc.T("Wonderkid is in the draft. Press Save to apply.", "Wonderkid đã vào bản nháp. Bấm Lưu để ghi.");
             }
             catch (Exception ex) { message.Text = UserMessage.For(ex); }
         };

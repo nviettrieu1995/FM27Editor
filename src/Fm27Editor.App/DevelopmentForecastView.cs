@@ -37,7 +37,7 @@ public sealed partial class MainWindow
             var summary = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
             void Line(string label, string value, string tone)
             {
-                bool unknown = value == "Chưa xác định";
+                bool unknown = value == Loc.T("Unknown", "Chưa rõ");
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
                 var name = new TextBlock { Text = label, FontSize = 13, Foreground = UiKit.TextSecondary, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
                 ToolTip.SetTip(name, label); row.Children.Add(name);
@@ -45,15 +45,15 @@ public sealed partial class MainWindow
                 Grid.SetColumn(text, 1); row.Children.Add(text);
                 summary.Children.Add(row);
             }
-            Line("CA hiện tại (game)", snapshot.CurrentAbility.ToString(Inv), "#38BDF8");
-            Line("PA tối đa (game)", paKnown ? snapshot.PotentialAbility.ToString(Inv) : "Chưa xác định", "#C084FC");
-            Line("RCA (ước tính)", rca.ToString(Inv), "#4ADE80");
-            Line("Dư địa phát triển", paKnown ? $"+{snapshot.PotentialAbility - snapshot.CurrentAbility}" : "Chưa xác định", "#4ADE80");
-            Line("Tuổi", snapshot.Age is { } age ? $"{age}" : "Chưa xác định", "#E2E8F0");
+            Line(Loc.T("Current CA (game)", "CA hiện tại (game)"), snapshot.CurrentAbility.ToString(Inv), "#38BDF8");
+            Line(Loc.T("Max PA (game)", "PA tối đa (game)"), paKnown ? snapshot.PotentialAbility.ToString(Inv) : Loc.T("Unknown", "Chưa rõ"), "#C084FC");
+            Line(Loc.T("RCA (estimate)", "RCA (ước tính)"), rca.ToString(Inv), "#4ADE80");
+            Line(Loc.T("Room to grow", "Còn lên được"), paKnown ? $"+{snapshot.PotentialAbility - snapshot.CurrentAbility}" : Loc.T("Unknown", "Chưa rõ"), "#4ADE80");
+            Line(Loc.T("Age", "Tuổi"), snapshot.Age is { } age ? $"{age}" : Loc.T("Unknown", "Chưa rõ"), "#E2E8F0");
             if (paKnown)
             {
                 summary.Children.Add(new ProgressBar { Minimum = 0, Maximum = snapshot.PotentialAbility, Value = snapshot.CurrentAbility, Height = 10, Foreground = UiKit.Brush("#38BDF8") });
-                summary.Children.Add(ScoutText($"Đã đạt {100.0 * snapshot.CurrentAbility / Math.Max(1, (int)snapshot.PotentialAbility):0}% trần PA."));
+                summary.Children.Add(ScoutText(Loc.T($"At {100.0 * snapshot.CurrentAbility / Math.Max(1, (int)snapshot.PotentialAbility):0}% of PA ceiling.", $"Đã đạt {100.0 * snapshot.CurrentAbility / Math.Max(1, (int)snapshot.PotentialAbility):0}% mức trần PA.")));
             }
 
             var factors = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
@@ -74,16 +74,16 @@ public sealed partial class MainWindow
             Factor(Loc.S("Ambition"), snapshot.PersonalityValue(PersonalityAttribute.Ambition));
             Factor(Name(PlayerAttribute.Determination), snapshot.Attribute(PlayerAttribute.Determination));
             Factor(Name(PlayerAttribute.NaturalFitness), snapshot.Attribute(PlayerAttribute.NaturalFitness));
-            Factor(Name(PlayerAttribute.InjuryProneness) + " (thấp = tốt)", snapshot.Attribute(PlayerAttribute.InjuryProneness), lowerIsBetter: true);
-            factors.Children.Add(ScoutText("Các chỉ số thường liên quan đến phát triển; tool không tính mức ảnh hưởng của từng chỉ số."));
+            Factor(Name(PlayerAttribute.InjuryProneness) + Loc.T(" (lower is better)", " (càng thấp càng tốt)"), snapshot.Attribute(PlayerAttribute.InjuryProneness), lowerIsBetter: true);
+            factors.Children.Add(ScoutText(Loc.T("Attributes usually linked to development; the tool doesn't weigh how much each one matters.", "Các chỉ số thường ảnh hưởng tới phát triển; tool không tính chỉ số nào nặng ký hơn.")));
 
             var compare = new StackPanel { Spacing = 6, Margin = new Thickness(12) };
-            if (role.SelectedItem is not RoleDefinition r) compare.Children.Add(ScoutText("Vị trí này chưa có vai trò."));
-            else if (ProjectedRoleAttributes(snapshot, r) is not { } rows) compare.Children.Add(ScreenLayout.Empty("Chưa thể dự phóng", "PA chưa xác định hoặc thấp hơn CA; không suy ra một trần cố định."));
+            if (role.SelectedItem is not RoleDefinition r) compare.Children.Add(ScoutText(Loc.T("No roles for this position yet.", "Vị trí này chưa có vai trò.")));
+            else if (ProjectedRoleAttributes(snapshot, r) is not { } rows) compare.Children.Add(ScreenLayout.Empty(Loc.T("Can't project yet", "Chưa dự đoán được"), Loc.T("PA is unknown or below CA, so no fixed ceiling can be inferred.", "PA chưa rõ hoặc thấp hơn CA nên không suy ra được mức trần.")));
             else
             {
                 var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,70,70,70") };
-                foreach (var (title, column) in new[] { ("Thuộc tính", 0), ("Hiện tại", 1), ("Dự kiến*", 2), ("Thay đổi", 3) })
+                foreach (var (title, column) in new[] { (Loc.T("Attribute", "Chỉ số"), 0), (Loc.T("Now", "Hiện tại"), 1), (Loc.T("Projected*", "Dự kiến*"), 2), (Loc.T("Change", "Thay đổi"), 3) })
                 { var t = new TextBlock { Text = title, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextMuted, HorizontalAlignment = column == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Center }; Grid.SetColumn(t, column); header.Children.Add(t); }
                 compare.Children.Add(header);
                 foreach (var (attribute, now, projected) in rows.OrderByDescending(x => x.Projected - x.Now).ThenByDescending(x => x.Now))
@@ -96,25 +96,25 @@ public sealed partial class MainWindow
                     row.Children.Add(Cell(projected > now ? $"+{projected - now}" : projected < now ? $"{projected - now}" : "—", UiKit.Brush(projected > now ? "#4ADE80" : projected < now ? "#F87171" : "#94A3B8"), 3));
                     compare.Children.Add(row);
                 }
-                compare.Children.Add(ScoutText("* Dự kiến: phép chiếu của Potential Scout, nâng đều hồ sơ tới khi RCA ≈ PA. Không phải dự báo của game, không bảo đảm cầu thủ đạt được."));
+                compare.Children.Add(ScoutText(Loc.T("* Projected: Potential Scout raises the profile evenly until RCA ≈ PA. This isn't the game's forecast and the player may not get there.", "* Dự kiến: Potential Scout nâng đều các chỉ số tới khi RCA ≈ PA. Đây không phải dự báo của game, cầu thủ chưa chắc đạt được.")));
             }
 
             var right = new StackPanel { Spacing = 14, Children = {
-                ConceptUi.Card("Công cụ phát triển", new StackPanel { Spacing = 10, Margin = new Thickness(12), Children = {
-                    ScoutText("Make Wonderkid tạo phương án thuộc tính/traits theo vai trò và đưa vào bản nháp."),
-                    OpenButton("Mở Make Wonderkid", "Make Wonderkid"), OpenButton("Mở Potential Scout", "Potential Scout") } }) } };
+                ConceptUi.Card(Loc.T("Development tools", "Công cụ phát triển"), new StackPanel { Spacing = 10, Margin = new Thickness(12), Children = {
+                    ScoutText(Loc.T("Make Wonderkid builds role-based attributes/preferred moves and puts them in the draft.", "Make Wonderkid tạo chỉ số/thói quen theo vai trò rồi đưa vào bản nháp.")),
+                    OpenButton(Loc.T("Open Make Wonderkid", "Mở Make Wonderkid"), "Make Wonderkid"), OpenButton(Loc.T("Open Potential Scout", "Mở Potential Scout"), "Potential Scout") } }) } };
             body.Content = new StackPanel { Spacing = 14, Children = {
                 new ConceptDashboard { Children = {
-                    new StackPanel { Spacing = 14, Children = { ConceptUi.Card("Đánh giá phát triển", summary), ConceptUi.Card("Yếu tố ảnh hưởng", factors) } },
-                    ConceptUi.Card("So sánh thuộc tính theo vai trò", compare), right } },
+                    new StackPanel { Spacing = 14, Children = { ConceptUi.Card(Loc.T("Development outlook", "Đánh giá phát triển"), summary), ConceptUi.Card(Loc.T("What affects it", "Yếu tố ảnh hưởng"), factors) } },
+                    ConceptUi.Card(Loc.T("Attributes by role", "So sánh chỉ số theo vai trò"), compare), right } },
                 new Border { Background = UiKit.SurfaceAlt, BorderBrush = UiKit.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10),
-                    Child = new TextBlock { Text = "Lưu ý: số liệu trên dựa trên dữ liệu hiện tại và PA; trang này không tự sửa dữ liệu game và không phải lịch sử phát triển.", FontSize = 12.5, Foreground = UiKit.TextSecondary, TextWrapping = TextWrapping.Wrap } } } };
+                    Child = new TextBlock { Text = Loc.T("Note: figures come from current data and PA; this page doesn't change game data and isn't a development history.", "Lưu ý: số liệu dựa trên dữ liệu hiện tại và PA; trang này không sửa gì trong game và không phải lịch sử phát triển."), FontSize = 12.5, Foreground = UiKit.TextSecondary, TextWrapping = TextWrapping.Wrap } } } };
         }
         Button OpenButton(string text, string key) { var b = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Stretch }; b.Click += (_, _) => NavigatePlayerSection(key); return b; }
         void Roles() { var roles = TacticalScout.RolesFor((PlayerPosition)position.SelectedItem!).ToArray(); role.ItemsSource = roles; role.SelectedItem = roles.FirstOrDefault(); }
         position.SelectionChanged += (_, _) => { Roles(); Render(); };
         role.SelectionChanged += (_, _) => Render();
         Roles(); Render();
-        return new StackPanel { Spacing = 6, Children = { new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { ScoutField("Vị trí", position), ScoutField("Vai trò", role) } }, body } };
+        return new StackPanel { Spacing = 6, Children = { new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { ScoutField(Loc.T("Position", "Vị trí"), position), ScoutField(Loc.T("Role", "Vai trò"), role) } }, body } };
     }
 }

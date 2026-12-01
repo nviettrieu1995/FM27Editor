@@ -292,12 +292,12 @@ public sealed partial class MainWindow
             var icon = button.Content as Control; button.Content = null;
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
             if (icon is not null) row.Children.Add(icon);
-            row.Children.Add(new TextBlock { Text = ToolTip.GetTip(button)?.ToString() ?? "Công cụ", VerticalAlignment = VerticalAlignment.Center, FontSize = 13 });
+            row.Children.Add(new TextBlock { Text = ToolTip.GetTip(button)?.ToString() ?? Loc.T("Tools", "Công cụ"), VerticalAlignment = VerticalAlignment.Center, FontSize = 13 });
             button.Content = row; button.Width = 290; button.Height = 34; button.MinHeight = 34;
             button.HorizontalContentAlignment = HorizontalAlignment.Left; button.Padding = new Thickness(10, 5);
             toolList.Children.Add(button);
         }
-        left.Children.Add(new Button { Content = "Công cụ ▾", MinHeight = 30, Flyout = new Flyout { Content = toolList } });
+        left.Children.Add(new Button { Content = Loc.T("Tools ▾", "Công cụ ▾"), MinHeight = 30, Flyout = new Flyout { Content = toolList } });
 
         modules.Width = 124;
         modules.MinHeight = 28;
@@ -903,7 +903,7 @@ public sealed partial class MainWindow
         var rail = new ContentControl { Margin = new Thickness(10, 0, 0, 8), VerticalAlignment = VerticalAlignment.Top };
         var railStack = new DockPanel { Margin = new Thickness(12, 10) };
         var railTop = new StackPanel { Children = {
-            new TextBlock { Text = "HỒ SƠ CẦU THỦ", FontSize = 11, Foreground = UiKit.TextMuted, Margin = new Thickness(4, 0, 0, 14) } } };
+            new TextBlock { Text = Loc.T("PLAYER PROFILE", "HỒ SƠ CẦU THỦ"), FontSize = 11, Foreground = UiKit.TextMuted, Margin = new Thickness(4, 0, 0, 14) } } };
         DockPanel.SetDock(railTop, Dock.Top); railStack.Children.Add(railTop); rail.Margin = new Thickness(0); railStack.Children.Add(rail);
         var root = new Grid { Background = UiKit.WindowBg, ColumnDefinitions = new ColumnDefinitions("204,*"), RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         var railBorder = new Border { Background = ConceptUi.Surface("#170E29", "#250D3B"), BorderBrush = UiKit.BorderSubtle, BorderThickness = new Thickness(0, 0, 1, 0), Child = railStack };

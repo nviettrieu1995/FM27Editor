@@ -8,12 +8,12 @@ namespace Fm27Editor.App;
 /// <summary>The always-visible filter row above the player list. It edits the same active filters as the advanced dialog.</summary>
 public sealed partial class MainWindow
 {
-    readonly AutoCompleteBox quickNation = new() { Watermark = "Tất cả", FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 1, MinWidth = 150 };
-    readonly AutoCompleteBox quickClub = new() { Watermark = "Tất cả", FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 1, MinWidth = 170 };
+    readonly AutoCompleteBox quickNation = new() { Watermark = Loc.T("All", "Tất cả"), FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 1, MinWidth = 150 };
+    readonly AutoCompleteBox quickClub = new() { Watermark = Loc.T("All", "Tất cả"), FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 1, MinWidth = 170 };
     readonly ComboBox quickPosition = new() { MinWidth = 160 };
-    readonly NumericUpDown quickMinAge = Bound("Từ", 14, 50), quickMaxAge = Bound("Đến", 14, 50);
-    readonly NumericUpDown quickMinCa = Bound("Từ", 1, 200), quickMaxCa = Bound("Đến", 1, 200);
-    readonly NumericUpDown quickMinPa = Bound("Từ", 1, 200), quickMaxPa = Bound("Đến", 1, 200);
+    readonly NumericUpDown quickMinAge = Bound(Loc.T("From", "Từ"), 14, 50), quickMaxAge = Bound(Loc.T("To", "Đến"), 14, 50);
+    readonly NumericUpDown quickMinCa = Bound(Loc.T("From", "Từ"), 1, 200), quickMaxCa = Bound(Loc.T("To", "Đến"), 1, 200);
+    readonly NumericUpDown quickMinPa = Bound(Loc.T("From", "Từ"), 1, 200), quickMaxPa = Bound(Loc.T("To", "Đến"), 1, 200);
     bool syncingQuick;
     int quickNamesFor = -1;
 
@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     Control BuildQuickFilterRow(out Button advanced, out Button reset)
     {
         foreach (var box in new[] { quickNation, quickClub }) { box.Background = UiKit.SurfaceInput; box.BorderBrush = UiKit.BorderControl; }
-        quickPosition.ItemsSource = new object[] { "Tất cả vị trí" }.Concat(Enum.GetValues<PlayerPosition>().Cast<object>()).ToArray();
+        quickPosition.ItemsSource = new object[] { Loc.T("All positions", "Tất cả vị trí") }.Concat(Enum.GetValues<PlayerPosition>().Cast<object>()).ToArray();
         quickPosition.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<object>((v, _) => new TextBlock { Text = v is PlayerPosition p ? WonderkidRoleGuide.PositionName(p) : v?.ToString() ?? "" });
         quickPosition.SelectedIndex = 0;
 
@@ -64,15 +64,15 @@ public sealed partial class MainWindow
         Control Field(string label, Control input) => new StackPanel { Spacing = 3, Children = { new TextBlock { Text = label, FontSize = 11.5, Foreground = UiKit.TextMuted }, input } };
         Control Pair(string label, NumericUpDown from, NumericUpDown to) => Field(label, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = {
             from, new TextBlock { Text = "–", VerticalAlignment = VerticalAlignment.Center, Foreground = UiKit.TextMuted }, to } });
-        advanced = new Button { Content = "Lọc nâng cao…" };
-        ToolTip.SetTip(advanced, "Thuộc tính, hợp đồng, traits, quan hệ… và lưu bộ lọc mẫu");
+        advanced = new Button { Content = Loc.T("Advanced filter…", "Lọc nâng cao…") };
+        ToolTip.SetTip(advanced, Loc.T("Attributes, contract, preferred moves, relationships… and saved filter presets", "Chỉ số, hợp đồng, thói quen, quan hệ… và lưu bộ lọc mẫu"));
         advanced.Click += (_, _) => _ = OpenAttributeFilterDialogAsync();
-        reset = new Button { Content = "Đặt lại" };
-        ToolTip.SetTip(reset, "Xóa tìm kiếm và mọi bộ lọc");
+        reset = new Button { Content = Loc.T("Reset", "Đặt lại") };
+        ToolTip.SetTip(reset, Loc.T("Clear search and all filters", "Xóa ô tìm kiếm và mọi bộ lọc"));
         reset.Click += (_, _) => resetFiltersButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         return new WrapPanel { ItemSpacing = 12, LineSpacing = 8, Children = {
-            Field("Quốc tịch", quickNation), Field("CLB", quickClub), Field("Vị trí", quickPosition),
-            Pair("Tuổi", quickMinAge, quickMaxAge), Pair("CA", quickMinCa, quickMaxCa), Pair("PA", quickMinPa, quickMaxPa) } };
+            Field(Loc.T("Nationality", "Quốc tịch"), quickNation), Field("CLB", quickClub), Field(Loc.T("Position", "Vị trí"), quickPosition),
+            Pair(Loc.T("Age", "Tuổi"), quickMinAge, quickMaxAge), Pair("CA", quickMinCa, quickMaxCa), Pair("PA", quickMinPa, quickMaxPa) } };
     }
 
     /// <summary>Shows the active filters in the row after a preset, the advanced dialog, a chip removal or Reset changed them.</summary>
@@ -86,7 +86,7 @@ public sealed partial class MainWindow
             if (!quickClub.IsKeyboardFocusWithin && !string.Equals(quickClub.Text?.Trim() ?? "", activeClub ?? "", StringComparison.Ordinal)) quickClub.Text = activeClub ?? "";
             bool simplePosition = activePositionThresholds.Count == 0 && activePositionRanges.Count == 0;
             quickPosition.SelectedIndex = !simplePosition || activePositions.Count > 1 ? -1 : activePositions.Count == 1 ? 1 + (int)activePositions[0] : 0;
-            quickPosition.PlaceholderText = quickPosition.SelectedIndex < 0 ? "Nhiều điều kiện" : null;
+            quickPosition.PlaceholderText = quickPosition.SelectedIndex < 0 ? Loc.T("Multiple conditions", "Nhiều điều kiện") : null;
             static void Set(NumericUpDown box, int? value) { if (box.Value != value) box.Value = value; }
             Set(quickMinAge, activeMinAge); Set(quickMaxAge, activeMaxAge);
             Set(quickMinCa, activeMinCa); Set(quickMaxCa, activeMaxCa);

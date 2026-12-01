@@ -24,7 +24,7 @@ public sealed partial class MainWindow
             else WorkspaceTabs.TrySelect(body, key);
             return;
         }
-        status.Text = "Chưa mở được mục này. Chọn mục tương ứng trong sidebar.";
+        status.Text = Loc.T("This section can't be opened here. Pick it in the sidebar.", "Chưa mở được mục này. Chọn mục tương ứng ở thanh bên trái.");
     }
     Control ConceptPlayerHeader(PlayerRecord player, Control badges, Control commands, Control portrait)
     {
@@ -45,11 +45,11 @@ public sealed partial class MainWindow
             return fact;
         }
         int left = player.Attribute(PlayerAttribute.LeftFoot), right = player.Attribute(PlayerAttribute.RightFoot);
-        facts.Children.Add(Fact("Chiều cao", player.Height > 0 ? $"{player.Height} cm" : "Chưa xác định"));
+        facts.Children.Add(Fact(Loc.T("Height", "Chiều cao"), player.Height > 0 ? $"{player.Height} cm" : Loc.T("Unknown", "Chưa rõ")));
         facts.Children.Add(ConceptUi.Divider());
-        facts.Children.Add(Fact("Chân thuận", PreferredFoot(left, right), $"Chân trái {left} · Chân phải {right} (1–20). Cả hai khi hai chân cùng ≥ 15 và lệch ≤ 2 — quy ước của tool."));
+        facts.Children.Add(Fact(Loc.T("Preferred foot", "Chân thuận"), PreferredFoot(left, right), Loc.T($"Left foot {left} · Right foot {right} (1–20). \"Either\" when both are ≥ 15 and within 2 — the tool's own rule.", $"Chân trái {left} · Chân phải {right} (1–20). Tính là \"cả hai\" khi hai chân đều từ 15 trở lên và lệch nhau không quá 2 (quy ước của tool).")));
         facts.Children.Add(ConceptUi.Divider());
-        facts.Children.Add(Fact("Tính cách", Loc.S(ScoutingMetrics.Personality(player).Name)));
+        facts.Children.Add(Fact(Loc.T("Personality", "Tính cách"), Loc.S(ScoutingMetrics.Personality(player).Name)));
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing = 18, RowSpacing = 10 };
         grid.Children.Add(identity); Grid.SetColumn(commands, 1); grid.Children.Add(commands); grid.Children.Add(facts);
         bool? wideBefore = null;
@@ -65,12 +65,12 @@ public sealed partial class MainWindow
             CornerRadius = new CornerRadius(9), Padding = new Thickness(16, 12), Child = grid };
     }
     internal static string PreferredFoot(int left, int right) =>
-        Math.Min(left, right) >= 15 && Math.Abs(left - right) <= 2 ? "Cả hai" : left > right ? "Trái" : right > left ? "Phải" : "Cả hai";
+        Math.Min(left, right) >= 15 && Math.Abs(left - right) <= 2 ? Loc.T("Either", "Cả hai") : left > right ? Loc.T("Left", "Trái") : right > left ? Loc.T("Right", "Phải") : Loc.T("Either", "Cả hai");
 
     internal static readonly (string Title, PlayerAttribute[] Attributes)[] HighlightGroups = [
-        ("Kỹ thuật", [.. Enum.GetValues<PlayerAttribute>().Where(a => a >= PlayerAttribute.Corners && a <= PlayerAttribute.Technique)]),
-        ("Tinh thần", [.. Enum.GetValues<PlayerAttribute>().Where(a => a >= PlayerAttribute.Aggression && a <= PlayerAttribute.WorkRate)]),
-        ("Thể chất", [.. Enum.GetValues<PlayerAttribute>().Where(a => a >= PlayerAttribute.Acceleration && a <= PlayerAttribute.Strength)]),
+        (Loc.T("Technical", "Kỹ thuật"), [.. Enum.GetValues<PlayerAttribute>().Where(a => a >= PlayerAttribute.Corners && a <= PlayerAttribute.Technique)]),
+        (Loc.T("Mental", "Tinh thần"), [.. Enum.GetValues<PlayerAttribute>().Where(a => a >= PlayerAttribute.Aggression && a <= PlayerAttribute.WorkRate)]),
+        (Loc.T("Physical", "Thể chất"), [.. Enum.GetValues<PlayerAttribute>().Where(a => a >= PlayerAttribute.Acceleration && a <= PlayerAttribute.Strength)]),
     ];
     /// <summary>The highest values of one group, ties kept in the game's attribute order.</summary>
     internal static IReadOnlyList<(PlayerAttribute Attribute, int Value)> TopAttributes(PlayerRecord player, PlayerAttribute[] group, int count = 6) =>
@@ -90,7 +90,7 @@ public sealed partial class MainWindow
             if (bodyHost.Content is not Control root) return;
             var box = root.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Text == label)
                 .Select(t => (t.Parent as Panel)?.Children.OfType<TextBox>().FirstOrDefault()).FirstOrDefault(b => b is not null);
-            if (box is null) { status.Text = $"Mở tab Năng lực & Thuộc tính để sửa {label}."; return; }
+            if (box is null) { status.Text = Loc.T($"Open the Abilities & Attributes tab to edit {label}.", $"Mở tab Năng lực & Chỉ số để sửa {label}."); return; }
             box.BringIntoView(); box.Focus(); box.SelectAll();
         }, DispatcherPriority.Loaded);
     }
@@ -120,27 +120,27 @@ public sealed partial class MainWindow
             ? pending.Value : scalars.TryGetValue(field, out long current) ? current : null;
 
         // Row 1: personal details · attribute highlights · match status.
-        string Known(string value) => value.Length > 0 ? value : "Chưa xác định";
-        var personal = ConceptUi.EditableCard("Thông tin cá nhân", ScreenLayout.Facts(new[] {
-            ("Quốc tịch", Known(player.NationalityName)),
-            ("Ngày sinh", player.DateOfBirth is { } born ? DateSetting.Format(born) + (player.Age is { } age ? $" ({age} tuổi)" : "") : "Chưa xác định"),
-            ("CLB hiện tại", Known(player.ClubName)),
-            ("Vị trí sở trường", Known(player.PositionSummary)),
-            ("Lương/tuần · đơn vị game", player.Contract is { } contract ? contract.Wage.ToString("N0", Loc.FormatCulture) : "Chưa xác định"),
-            ("Hợp đồng đến", player.Contract?.Expires is { } expires ? DateSetting.Format(expires) : "Chưa xác định"),
+        string Known(string value) => value.Length > 0 ? value : Loc.T("Unknown", "Chưa rõ");
+        var personal = ConceptUi.EditableCard(Loc.T("Personal details", "Thông tin cá nhân"), ScreenLayout.Facts(new[] {
+            (Loc.T("Nationality", "Quốc tịch"), Known(player.NationalityName)),
+            (Loc.T("Date of birth", "Ngày sinh"), player.DateOfBirth is { } born ? DateSetting.Format(born) + (player.Age is { } age ? Loc.T($" ({age} yrs)", $" ({age} tuổi)") : "") : Loc.T("Unknown", "Chưa rõ")),
+            (Loc.T("Current club", "CLB hiện tại"), Known(player.ClubName)),
+            (Loc.T("Natural position", "Vị trí sở trường"), Known(player.PositionSummary)),
+            (Loc.T("Wage/week · game units", "Lương/tuần · đơn vị trong game"), player.Contract is { } contract ? contract.Wage.ToString("N0", Loc.FormatCulture) : Loc.T("Unknown", "Chưa rõ")),
+            (Loc.T("Contract until", "Hợp đồng đến"), player.Contract?.Expires is { } expires ? DateSetting.Format(expires) : Loc.T("Unknown", "Chưa rõ")),
         }), editPersonal);
         var highlights = new ContentControl();
-        var allAttributes = Action("Xem tất cả", () => OpenInformation(1));
-        var highlightsCard = UiKit.Card("Thuộc tính nổi bật", highlights, customTitle: new TextBlock { Text = "Thuộc tính nổi bật", FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary },
+        var allAttributes = Action(Loc.T("See all", "Xem tất cả"), () => OpenInformation(1));
+        var highlightsCard = UiKit.Card(Loc.T("Key attributes", "Chỉ số nổi bật"), highlights, customTitle: new TextBlock { Text = Loc.T("Key attributes", "Chỉ số nổi bật"), FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary },
             rightHeader: allAttributes);
         var status = new ContentControl();
-        var restore = new Button { Content = "Phục hồi thể lực", Padding = new Thickness(12, 6), MinHeight = 32 };
+        var restore = new Button { Content = Loc.T("Restore fitness", "Hồi thể lực"), Padding = new Thickness(12, 6), MinHeight = 32 };
         restore.IsEnabled = backend.State.Status == ConnectionStatus.Connected && backend.Session.CanWrite
             && scalars.ContainsKey(PlayerField.Condition) && scalars.ContainsKey(PlayerField.MatchSharpness);
-        ToolTip.SetTip(restore, "Đưa thể lực và cảm giác bóng lên tối đa, mệt mỏi về 0 trong bản nháp. Bấm Áp dụng để ghi.");
+        ToolTip.SetTip(restore, Loc.T("Sets condition and match sharpness to full and fatigue to 0 in the draft. Press Apply to write.", "Đưa thể lực và độ nhạy bóng lên tối đa, độ mệt về 0 trong bản nháp. Bấm Áp dụng để ghi."));
         var statusBody = new StackPanel { Spacing = 12, Margin = new Thickness(12), Children = { status,
-            new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { restore, Action("Chi tiết", () => OpenInformation(3)) } } } };
-        var statusCard = UiKit.Card("Trạng thái thi đấu", statusBody, customTitle: new TextBlock { Text = "Trạng thái thi đấu", FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary });
+            new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { restore, Action(Loc.T("Details", "Chi tiết"), () => OpenInformation(3)) } } } };
+        var statusCard = UiKit.Card(Loc.T("Match status", "Tình trạng thi đấu"), statusBody, customTitle: new TextBlock { Text = Loc.T("Match status", "Tình trạng thi đấu"), FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary });
         var top = new ConceptDashboard { EqualHeights = true, Children = { personal, highlightsCard, statusCard } };
         void Stretch(params Control[] cards)
         {
@@ -154,14 +154,14 @@ public sealed partial class MainWindow
 
         // Row 2: personality & reputation · role fit · notes.
         var personality = new ContentControl();
-        var personalityCard = ConceptUi.EditableCard("Tính cách & Danh tiếng", ScreenLayout.Inset(personality), () => OpenInformation(1));
+        var personalityCard = ConceptUi.EditableCard(Loc.T("Personality & Reputation", "Tính cách & Danh tiếng"), ScreenLayout.Inset(personality), () => OpenInformation(1));
         var position = new ComboBox { ItemsSource = Enum.GetValues<PlayerPosition>(), SelectedItem = Enum.GetValues<PlayerPosition>().OrderByDescending(player.Position).First(), MinWidth = 180 };
         var style = new ComboBox { ItemsSource = Enum.GetValues<TacticalStyle>(), SelectedItem = TacticalStyle.Balanced, MinWidth = 140 };
         ScreenLayout.ScoutPicker(position); ScreenLayout.ScoutPicker(style);
         var roles = new ContentControl();
-        var roleCard = ConceptUi.Card("Vai trò phù hợp", new StackPanel { Spacing = 10, Margin = new Thickness(12), Children = {
+        var roleCard = ConceptUi.Card(Loc.T("Best roles", "Vai trò hợp nhất"), new StackPanel { Spacing = 10, Margin = new Thickness(12), Children = {
             new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { position, style } }, roles,
-            new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { Action("Vai trò & Lối chơi", () => Open("Role Scores")), Action("Potential Scout", () => Open("Potential Scout")), Action("So sánh", () => Open("Comparison")) } } } });
+            new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { Action(Loc.T("Roles & Styles", "Vai trò & Lối đá"), () => Open("Role Scores")), Action("Potential Scout", () => Open("Potential Scout")), Action(Loc.T("Compare", "So sánh"), () => Open("Comparison")) } } } });
         string savedNote = "";
         if (player.Id is { } noteId)
         {
@@ -177,12 +177,12 @@ public sealed partial class MainWindow
         {
             string note = Note();
             if (note == shownNote) return; shownNote = note;
-            noteText.Text = note.Length > 0 ? note : "Thêm ghi chú về cầu thủ…";
+            noteText.Text = note.Length > 0 ? note : Loc.T("Add a note about this player…", "Thêm ghi chú về cầu thủ…");
             noteText.Foreground = note.Length > 0 ? UiKit.TextPrimary : UiKit.TextMuted;
-            noteCount.Text = $"{note.Length:N0} ký tự · lưu trên máy" + (player.Id is { } id && noteDrafts.ContainsKey(id) ? " · chưa áp dụng" : "");
+            noteCount.Text = Loc.T($"{note.Length:N0} characters · stored on this computer", $"{note.Length:N0} ký tự · lưu trên máy") + (player.Id is { } id && noteDrafts.ContainsKey(id) ? Loc.T(" · not applied", " · chưa áp dụng") : "");
         }
         ShowNote();
-        var notesCard = ConceptUi.EditableCard("Ghi chú", ScreenLayout.Inset(new StackPanel { Spacing = 8, Children = { noteText, noteCount } }), () => Open("Notes"));
+        var notesCard = ConceptUi.EditableCard(Loc.T("Notes", "Ghi chú"), ScreenLayout.Inset(new StackPanel { Spacing = 8, Children = { noteText, noteCount } }), () => Open("Notes"));
         var bottom = new AdaptiveColumns { MaximumColumns = 3, MinimumColumnWidth = 330, Gap = 14, Children = { personalityCard, roleCard, notesCard } };
         Stretch(personalityCard, roleCard, notesCard);
         var root = new StackPanel { Spacing = 14, Children = { top, bottom } };
@@ -205,7 +205,7 @@ public sealed partial class MainWindow
                     var target = attribute;
                     var edit = new Button { Content = AttributeRow(AttributeLabel(attribute), ValuePill(value)), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
                         Padding = new Thickness(4, 1), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 0 };
-                    ToolTip.SetTip(edit, $"Sửa {AttributeLabel(attribute)}");
+                    ToolTip.SetTip(edit, Loc.T($"Edit {AttributeLabel(attribute)}", $"Sửa {AttributeLabel(attribute)}"));
                     edit.Click += (_, _) => FocusAttribute(target);
                     column.Children.Add(edit);
                 }
@@ -215,9 +215,9 @@ public sealed partial class MainWindow
 
             static double? Percent(long? value) => value is { } v ? v / 100.0 : null;
             var rings = new WrapPanel { ItemSpacing = 22, LineSpacing = 12, Children = {
-                ConceptUi.Ring("Thể lực", Percent(Scalar(PlayerField.Condition)), "#4ADE80"),
-                ConceptUi.Ring("Cảm giác bóng", Percent(Scalar(PlayerField.MatchSharpness)), "#C084FC") } };
-            string Count(int count, string none) => count < 0 ? "Chưa đọc được" : count == 0 ? none : $"{count} mục";
+                ConceptUi.Ring(Loc.T("Condition", "Thể lực"), Percent(Scalar(PlayerField.Condition)), "#4ADE80"),
+                ConceptUi.Ring(Loc.T("Match sharpness", "Độ nhạy bóng"), Percent(Scalar(PlayerField.MatchSharpness)), "#C084FC") } };
+            string Count(int count, string none) => count < 0 ? Loc.T("Couldn't read", "Chưa đọc được") : count == 0 ? none : Loc.T($"{count} item(s)", $"{count} mục");
             IBrush Tone(int count) => UiKit.Brush(count == 0 ? "#4ADE80" : count < 0 ? "#94A3B8" : "#F87171");
             var facts = new Grid { ColumnDefinitions = new ColumnDefinitions("150,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto"), RowSpacing = 8, ColumnSpacing = 12, HorizontalAlignment = HorizontalAlignment.Left };
             void Fact(int row, string label, string value, IBrush tone)
@@ -225,12 +225,12 @@ public sealed partial class MainWindow
                 var name = new TextBlock { Text = label, FontSize = 12, Foreground = UiKit.TextMuted }; Grid.SetRow(name, row); facts.Children.Add(name);
                 var text = new TextBlock { Text = value, FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = tone }; Grid.SetRow(text, row); Grid.SetColumn(text, 1); facts.Children.Add(text);
             }
-            Fact(0, "Chấn thương", Count(injuries, "Không có"), Tone(injuries));
-            Fact(1, "Không thể thi đấu", Count(bans, "Không có"), Tone(bans));
-            Fact(2, "Mệt mỏi tích lũy", Scalar(PlayerField.Jadedness) is { } jaded ? jaded.ToString("N0", Loc.FormatCulture) : "Chưa xác định", UiKit.TextPrimary);
+            Fact(0, Loc.T("Injury", "Chấn thương"), Count(injuries, Loc.T("None", "Không có")), Tone(injuries));
+            Fact(1, Loc.T("Unavailable", "Không thể ra sân"), Count(bans, Loc.T("None", "Không có")), Tone(bans));
+            Fact(2, Loc.T("Accumulated fatigue", "Độ mệt tích lũy"), Scalar(PlayerField.Jadedness) is { } jaded ? jaded.ToString("N0", Loc.FormatCulture) : Loc.T("Unknown", "Chưa rõ"), UiKit.TextPrimary);
             bool ready = injuries == 0 && bans == 0;
             status.Content = new StackPanel { Spacing = 12, Children = {
-                new TextBlock { Text = ready ? "● Sẵn sàng thi đấu" : injuries < 0 || bans < 0 ? "Tình trạng chưa đọc được" : "● Đang có hạn chế thi đấu", FontSize = 13, FontWeight = FontWeight.SemiBold,
+                new TextBlock { Text = ready ? Loc.T("● Fit to play", "● Sẵn sàng ra sân") : injuries < 0 || bans < 0 ? Loc.T("Status couldn't be read", "Chưa đọc được tình trạng") : Loc.T("● Restricted", "● Đang bị hạn chế ra sân"), FontSize = 13, FontWeight = FontWeight.SemiBold,
                     Foreground = UiKit.Brush(ready ? "#4ADE80" : injuries < 0 || bans < 0 ? "#94A3B8" : "#F87171") },
                 new WrapPanel { ItemSpacing = 28, LineSpacing = 12, Children = { rings, facts } } } };
 
@@ -260,7 +260,7 @@ public sealed partial class MainWindow
                 var score = new TextBlock { Text = $"{row.Rating.Score:0.0} {row.Rating.Grade}", FontSize = 14, FontWeight = FontWeight.Bold, Foreground = UiKit.Brush(row.Rating.Score >= 75 ? "#4ADE80" : "#EAB308"), VerticalAlignment = VerticalAlignment.Center };
                 rows.Children.Add(UiKit.ActionRow(label, score));
             }
-            rows.Children.Add(ScoutText("Điểm ước tính của tool · không phải xác suất thi đấu."));
+            rows.Children.Add(ScoutText(Loc.T("The tool's own estimate, not a chance of being picked.", "Điểm do tool tự ước tính, không phải khả năng được ra sân.")));
             var roleGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12 };
             roleGrid.Children.Add(ConceptUi.FamiliarityPitch(snapshot.Positions, 110, 136));
             Grid.SetColumn(rows, 1); roleGrid.Children.Add(rows); roles.Content = roleGrid;
@@ -272,7 +272,7 @@ public sealed partial class MainWindow
                 if (scalars.TryGetValue(d.Field, out long before))
                     SetScalarDraft(player, d.Field, before, RestoredValue(d));
             Refresh(true);
-            this.status.Text = "Đã đưa thể lực, cảm giác bóng và mệt mỏi vào bản nháp. Bấm Áp dụng để ghi vào game.";
+            this.status.Text = Loc.T("Condition, match sharpness and fatigue are in the draft. Press Apply to write them to the game.", "Đã đưa thể lực, độ nhạy bóng và độ mệt vào bản nháp. Bấm Áp dụng để ghi vào game.");
         };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         timer.Tick += (_, _) => { if (root.IsEffectivelyVisible) { Refresh(); ShowNote(); } };

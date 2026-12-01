@@ -12,13 +12,13 @@ public sealed partial class MainWindow
     readonly ContentControl playerEmptyState = new()
     {
         IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 48, 14, 0),
-        Content = ScreenLayout.Empty("Chưa có dữ liệu cầu thủ", "Bấm Tải dữ liệu Game sau khi mở save trong FM."),
+        Content = ScreenLayout.Empty(Loc.T("No player data yet", "Chưa có dữ liệu cầu thủ"), Loc.T("Press Load Game after opening a save in FM.", "Mở save trong FM rồi bấm Tải dữ liệu Game.")),
     };
     internal static readonly (string Key, string Title, string[] Sections)[] PlayerGroups = [
-        ("Information", "Thông tin chung", ["Information", "Attributes", "Make Wonderkid", "Positions", "Hidden", "Personal", "Injury", "Unavailability", "Preferred Moves", "Contract", "Move to club", "Future Transfer", "Transfer Proposals", "Swap Player", "Work Permit", "Promises", "Relationships", "Languages", "Career Plans", "Notes"]),
-        ("Analysis", "Phân tích & Tuyển trạch", ["Scout Report", "Role Scores", "Potential Scout", "Comparison"]),
-        ("Development", "Phát triển cầu thủ", ["Development Forecast"]),
-        ("Management", "Quản lý nâng cao", ["Actions", "Clone Center", "Swap National Call Up"]),
+        ("Information", Loc.T("General", "Thông tin chung"), ["Information", "Attributes", "Make Wonderkid", "Positions", "Hidden", "Personal", "Injury", "Unavailability", "Preferred Moves", "Contract", "Move to club", "Future Transfer", "Transfer Proposals", "Swap Player", "Work Permit", "Promises", "Relationships", "Languages", "Career Plans", "Notes"]),
+        ("Analysis", Loc.T("Analysis & Scouting", "Phân tích & Trinh sát"), ["Scout Report", "Role Scores", "Potential Scout", "Comparison"]),
+        ("Development", Loc.T("Development", "Phát triển cầu thủ"), ["Development Forecast"]),
+        ("Management", Loc.T("Advanced", "Quản lý nâng cao"), ["Actions", "Clone Center", "Swap National Call Up"]),
     ];
     internal static string PlayerGroupKey(string key) => PlayerGroups.FirstOrDefault(g => g.Sections.Contains(key)).Key ?? key;
 
@@ -55,13 +55,13 @@ public sealed partial class MainWindow
             value.HorizontalAlignment = HorizontalAlignment.Left;
             form.Children.Add(text); form.Children.Add(value);
         }
-        Row("Quốc tịch", new TextBlock { Text = player.NationalityName.Length > 0 ? player.NationalityName : "Chưa xác định", FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary });
+        Row(Loc.T("Nationality", "Quốc tịch"), new TextBlock { Text = player.NationalityName.Length > 0 ? player.NationalityName : Loc.T("Unknown", "Chưa rõ"), FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary });
         IReadOnlyDictionary<PlayerField, long> values = new Dictionary<PlayerField, long>();
         if (backend.State.Status == ConnectionStatus.Connected) try { values = backend.Session.PlayerFields.ReadAll(player); } catch (Exception) { }
-        foreach (var (field, label) in new[] { (PlayerField.Caps, "Số trận quốc tế"), (PlayerField.InternationalGoals, "Bàn thắng quốc tế"), (PlayerField.SubCaps, "Số trận đội trẻ"), (PlayerField.SubGoals, "Bàn thắng đội trẻ") })
+        foreach (var (field, label) in new[] { (PlayerField.Caps, Loc.T("International caps", "Số trận cho đội tuyển")), (PlayerField.InternationalGoals, Loc.T("International goals", "Bàn thắng cho đội tuyển")), (PlayerField.SubCaps, Loc.T("Youth caps", "Số trận đội trẻ")), (PlayerField.SubGoals, Loc.T("Youth goals", "Bàn thắng đội trẻ")) })
         {
             var d = SquadScalarDefinitions.Descriptors.First(x => x.Field == field);
-            if (!values.TryGetValue(field, out long before)) { Row(label, new TextBlock { Text = "Chưa đọc được", FontSize = 12.5, Foreground = UiKit.TextMuted }); continue; }
+            if (!values.TryGetValue(field, out long before)) { Row(label, new TextBlock { Text = Loc.T("Couldn't read", "Chưa đọc được"), FontSize = 12.5, Foreground = UiKit.TextMuted }); continue; }
             long current = playerScalarDrafts.GetValueOrDefault(player.Address)?.TryGetValue(field, out var pending) == true ? pending.Value : before;
             var number = new NumericUpDown { Minimum = d.Min, Maximum = d.Max, Value = current, Width = 110, ShowButtonSpinner = false, IsReadOnly = !backend.Session.CanWrite, HorizontalContentAlignment = HorizontalAlignment.Center };
             number.ValueChanged += (_, e) => { if (!updating && e.NewValue is { } v) StageScalarChange(player, field, before, (long)v); };
@@ -69,13 +69,13 @@ public sealed partial class MainWindow
             Row(label, number);
         }
         var permit = new StackPanel { Spacing = 8, Margin = new Thickness(12), Children = {
-            ScoutText("Các quốc gia đã cấp hoặc từ chối giấy phép lao động cho cầu thủ. Danh sách trống nghĩa là game không lưu giấy phép nào cho cầu thủ này."), workPermit } };
+            ScoutText(Loc.T("Countries that granted or refused this player a work permit. An empty list means the game stores no permit for this player.", "Các nước đã cấp hoặc từ chối giấy phép lao động cho cầu thủ. Danh sách trống nghĩa là game không lưu giấy phép nào cho cầu thủ này.")), workPermit } };
         return new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 380, Gap = 16, Children = {
-            ConceptUi.Card("Quốc tịch & Đội tuyển", form), ConceptUi.Card("Giấy phép lao động", permit) } };
+            ConceptUi.Card(Loc.T("Nationality & National team", "Quốc tịch & Đội tuyển"), form), ConceptUi.Card(Loc.T("Work permit", "Giấy phép lao động"), permit) } };
     }
 
     readonly Dictionary<ulong, int> informationPage = [];
-    internal static readonly string[] InformationPages = ["Tổng quan", "Năng lực & Thuộc tính", "Thói quen thi đấu", "Trạng thái thi đấu", "Hồ sơ & Quan hệ", "Hợp đồng & Chuyển nhượng"];
+    internal static readonly string[] InformationPages = [Loc.T("Overview", "Tổng quan"), Loc.T("Abilities & Attributes", "Năng lực & Chỉ số"), Loc.T("Preferred moves", "Thói quen thi đấu"), Loc.T("Match status", "Tình trạng thi đấu"), Loc.T("Profile & Relationships", "Hồ sơ & Quan hệ"), Loc.T("Contract & Transfers", "Hợp đồng & Chuyển nhượng")];
     internal static string[] InformationPath(string key) => key switch
     {
         "Attributes" or "Make Wonderkid" => ["Ability", "Attributes"], "Positions" => ["Ability", "Positions"], "Hidden" => ["Ability", "Hidden"],
@@ -106,7 +106,7 @@ public sealed partial class MainWindow
             }
             originalOverview.Children.Remove(column); attributes.Children.Add(column);
         }
-        Control Native(string key) => nativeSection?.Invoke(key) ?? ScreenLayout.Empty("Chưa có dữ liệu", "Mục này chưa có dữ liệu trong phiên hiện tại.");
+        Control Native(string key) => nativeSection?.Invoke(key) ?? ScreenLayout.Empty(Loc.T("No data yet", "Chưa có dữ liệu"), Loc.T("No data for this section in the current session.", "Mục này chưa có dữ liệu trong lần đọc hiện tại."));
         Control NativeTabs(params (string Key, string Title)[] items) => WorkspaceTabs.Create(items
             .Where(i => i.Key == "Future Transfer" ? HasFutureTransfer(player)
                 : i.Key != "Transfer Proposals" || HasTransferProposals(player))
@@ -114,21 +114,21 @@ public sealed partial class MainWindow
         var pages = new WorkspaceTabs.Page[] {
             new(InformationPages[0], () => overviewPage, "Overview"),
             new(InformationPages[1], () => WorkspaceTabs.Create(new[] {
-                new WorkspaceTabs.Page("Thuộc tính", () => new StackPanel { Spacing = 14, Children = { AbilityGeneratorBar(player, draft), attributes } }, "Attributes"),
-                new WorkspaceTabs.Page("Chỉ số ẩn & Tính cách", () => new StackPanel { Children = { ScreenLayout.Heading("Chỉ số ẩn & Tính cách", "Tính cách hiện tại: " + Loc.S(ScoutingMetrics.Personality(player).Name)), hidden } }, "Hidden"),
-                new WorkspaceTabs.Page("Vị trí & Vai trò", () => new StackPanel { Children = { ScreenLayout.Heading("Vị trí & Vai trò", "Độ quen vị trí dùng thang 1–20; điểm role là đánh giá riêng."), CreatePitch(player, draft) } }, "Positions") }, subPage.GetValueOrDefault("Ability"), i => subPage["Ability"] = i, underline: true), "Ability"),
+                new WorkspaceTabs.Page(Loc.T("Attribute", "Chỉ số"), () => new StackPanel { Spacing = 14, Children = { AbilityGeneratorBar(player, draft), attributes } }, "Attributes"),
+                new WorkspaceTabs.Page(Loc.T("Hidden attributes & Personality", "Chỉ số ẩn & Tính cách"), () => new StackPanel { Children = { ScreenLayout.Heading(Loc.T("Hidden attributes & Personality", "Chỉ số ẩn & Tính cách"), Loc.T("Current personality: ", "Tính cách hiện tại:") + Loc.S(ScoutingMetrics.Personality(player).Name)), hidden } }, "Hidden"),
+                new WorkspaceTabs.Page(Loc.T("Positions & Roles", "Vị trí & Vai trò"), () => new StackPanel { Children = { ScreenLayout.Heading(Loc.T("Positions & Roles", "Vị trí & Vai trò"), Loc.T("Position familiarity uses a 1–20 scale; role scores are a separate rating.", "Độ quen vị trí tính theo thang 1–20; điểm vai trò là cách chấm riêng.")), CreatePitch(player, draft) } }, "Positions") }, subPage.GetValueOrDefault("Ability"), i => subPage["Ability"] = i, underline: true), "Ability"),
             new(InformationPages[2], () => Native("Preferred Moves"), "Traits"),
             new(InformationPages[3], () => PlayerConditionWorkspace(player), "Condition"),
             new(InformationPages[4], () => WorkspaceTabs.Create(new[] {
-                new WorkspaceTabs.Page("Cá nhân", () => personalEditor, "Personal"),
-                new WorkspaceTabs.Page("Quốc tịch & Đăng ký", () => NationalityRegistrationPage(player, Native("Work Permit")), "Work Permit"),
-                new WorkspaceTabs.Page("Ngôn ngữ", () => Native("Languages"), "Languages"),
-                new WorkspaceTabs.Page("Quan hệ", () => Native("Relationships"), "Relationships"),
-                new WorkspaceTabs.Page("Sự nghiệp", () => new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 380, Gap = 14, Children = {
-                    Native("Career Plans"), ConceptUi.Card("Ghi chú nội bộ", ScreenLayout.Inset(PlayerNotesWorkspace(player))) } }, "Career Plans") }, subPage.GetValueOrDefault("Profile"), i => subPage["Profile"] = i, underline: true), "Profile"),
-            new(InformationPages[5], () => NativeTabs(("Contract", "Hợp đồng"), ("Move to club", "Chuyển CLB"),
-                ("Future Transfer", "Chuyển nhượng đã hẹn"), ("Transfer Proposals", "Đề nghị chuyển nhượng"),
-                ("Swap Player", "Trao đổi cầu thủ"), ("Promises", "Lời hứa")), "Transfers"),
+                new WorkspaceTabs.Page(Loc.T("Personal", "Cá nhân"), () => personalEditor, "Personal"),
+                new WorkspaceTabs.Page(Loc.T("Nationality & Registration", "Quốc tịch & Đăng ký"), () => NationalityRegistrationPage(player, Native("Work Permit")), "Work Permit"),
+                new WorkspaceTabs.Page(Loc.T("Languages", "Ngôn ngữ"), () => Native("Languages"), "Languages"),
+                new WorkspaceTabs.Page(Loc.T("Relationships", "Quan hệ"), () => Native("Relationships"), "Relationships"),
+                new WorkspaceTabs.Page(Loc.T("Career", "Sự nghiệp"), () => new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 380, Gap = 14, Children = {
+                    Native("Career Plans"), ConceptUi.Card(Loc.T("Internal notes", "Ghi chú nội bộ"), ScreenLayout.Inset(PlayerNotesWorkspace(player))) } }, "Career Plans") }, subPage.GetValueOrDefault("Profile"), i => subPage["Profile"] = i, underline: true), "Profile"),
+            new(InformationPages[5], () => NativeTabs(("Contract", Loc.T("Contract", "Hợp đồng")), ("Move to club", Loc.T("Move club", "Chuyển CLB")),
+                ("Future Transfer", Loc.T("Agreed future transfer", "Chuyển nhượng đã chốt")), ("Transfer Proposals", Loc.T("Transfer offers", "Đề nghị chuyển nhượng")),
+                ("Swap Player", Loc.T("Swap player", "Đổi cầu thủ")), ("Promises", Loc.T("Promises", "Lời hứa"))), "Transfers"),
         };
         var result = WorkspaceTabs.Create(pages, informationPage.GetValueOrDefault(player.Address), index => informationPage[player.Address] = index);
         if (requested is not null) WorkspaceTabs.TrySelectPath(result, InformationPath(requested));
@@ -136,10 +136,10 @@ public sealed partial class MainWindow
     }
 
     static readonly (PlayerField Field, string Label, string Note)[] ConditionRows = [
-        (PlayerField.Condition, "Thể lực (Condition)", "10.000 = 100%"),
-        (PlayerField.MatchSharpness, "Cảm giác bóng (Match Sharpness)", "10.000 = 100%"),
-        (PlayerField.Jadedness, "Mệt mỏi tích lũy (Jadedness)", "Càng thấp càng tốt"),
-        (PlayerField.Morale, "Tinh thần (Morale)", "Ảnh hưởng phong độ"),
+        (PlayerField.Condition, Loc.T("Condition", "Thể lực (Condition)"), "10.000 = 100%"),
+        (PlayerField.MatchSharpness, Loc.T("Match sharpness", "Độ nhạy bóng (Match Sharpness)"), "10.000 = 100%"),
+        (PlayerField.Jadedness, Loc.T("Jadedness", "Độ mệt tích lũy (Jadedness)"), Loc.T("Lower is better", "Càng thấp càng tốt")),
+        (PlayerField.Morale, Loc.T("Morale", "Tinh thần (Morale)"), Loc.T("Affects form", "Ảnh hưởng phong độ")),
     ];
     internal static string ConditionDisplay(PlayerField field, long value) => field switch
     {
@@ -159,7 +159,7 @@ public sealed partial class MainWindow
 
     Control PlayerConditionWorkspace(PlayerRecord player)
     {
-        if (backend.State.Status != ConnectionStatus.Connected) return ScoutText("Tải dữ liệu Game để xem tình trạng.");
+        if (backend.State.Status != ConnectionStatus.Connected) return ScoutText(Loc.T("Load game data to see the status.", "Tải dữ liệu Game để xem tình trạng."));
         var values = backend.Session.PlayerFields.ReadAll(player);
         bool canWrite = backend.Session.CanWrite;
 
@@ -168,7 +168,7 @@ public sealed partial class MainWindow
         int row = 0;
         void Cell(Control control, int column) { Grid.SetRow(control, row); Grid.SetColumn(control, column); table.Children.Add(control); }
         table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        foreach (var (title, column) in new[] { ("Chỉ số", 0), ("Giá trị (game)", 1), ("Hiển thị", 2), ("Phạm vi", 3), ("Ghi chú", 4) })
+        foreach (var (title, column) in new[] { (Loc.T("Stat", "Chỉ số"), 0), (Loc.T("Value (game)", "Giá trị (game)"), 1), (Loc.T("Shown", "Hiển thị"), 2), (Loc.T("Range", "Phạm vi"), 3), (Loc.T("Notes", "Ghi chú"), 4) })
             Cell(new TextBlock { Text = title, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextMuted }, column);
         var known = new List<PlayerScalarDescriptor>();
         foreach (var (field, label, note) in ConditionRows)
@@ -193,15 +193,15 @@ public sealed partial class MainWindow
             Cell(new TextBlock { Text = $"{d.Min:N0} – {d.Max:N0}", FontSize = 12.5, Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center }, 3);
             Cell(new TextBlock { Text = note, FontSize = 12, Foreground = UiKit.TextMuted, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }, 4);
         }
-        Control valuesBody = known.Count > 0 ? table : ScreenLayout.Empty("Chưa đọc được chỉ số", "Bản game này chưa có bộ đọc cho các chỉ số thể trạng.");
-        var valuesCard = ConceptUi.Card("Thể trạng & Phong độ", valuesBody);
+        Control valuesBody = known.Count > 0 ? table : ScreenLayout.Empty(Loc.T("Stats couldn't be read", "Chưa đọc được chỉ số"), Loc.T("This game version has no reader for fitness stats yet.", "Bản game này chưa đọc được các chỉ số thể trạng."));
+        var valuesCard = ConceptUi.Card(Loc.T("Fitness & Form", "Thể trạng & Phong độ"), valuesBody);
 
         // Quick actions only stage drafts; Apply writes them.
         void Stage(params PlayerField[] fields)
         {
             foreach (var d in known.Where(d => fields.Contains(d.Field)))
                 SetScalarDraft(player, d.Field, values[d.Field], RestoredValue(d));
-            status.Text = "Đã đưa vào bản nháp. Bấm Áp dụng để ghi vào game.";
+            status.Text = Loc.T("Added to the draft. Press Apply to write to the game.", "Đã đưa vào bản nháp. Bấm Áp dụng để ghi vào game.");
         }
         Button Quick(string title, string detail, string accent, PlayerField[] fields)
         {
@@ -215,11 +215,11 @@ public sealed partial class MainWindow
             return button;
         }
         var quick = new StackPanel { Spacing = 8, Margin = new Thickness(12), Children = {
-            Quick("Phục hồi thể trạng", "Thể lực & cảm giác bóng 100% · mệt mỏi 0", "#4ADE80", [PlayerField.Condition, PlayerField.MatchSharpness, PlayerField.Jadedness]),
-            Quick("Khích lệ tinh thần", "Tinh thần 20/20", "#FACC15", [PlayerField.Morale]),
-            Quick("Phục hồi toàn diện", "Cả hai thao tác trên. Chấn thương và án không thể thi đấu xử lý ở bên dưới", "#38BDF8", [PlayerField.Condition, PlayerField.MatchSharpness, PlayerField.Jadedness, PlayerField.Morale]),
-            ScoutText("Thao tác chỉ đưa vào bản nháp. Bấm Áp dụng để ghi vào game.") } };
-        var quickCard = ConceptUi.Card("Thao tác nhanh", quick);
+            Quick(Loc.T("Restore fitness", "Hồi thể trạng"), Loc.T("Condition & sharpness 100% · jadedness 0", "Thể lực & độ nhạy bóng 100% · độ mệt 0"), "#4ADE80", [PlayerField.Condition, PlayerField.MatchSharpness, PlayerField.Jadedness]),
+            Quick(Loc.T("Boost morale", "Vực tinh thần"), Loc.T("Morale 20/20", "Tinh thần 20/20"), "#FACC15", [PlayerField.Morale]),
+            Quick(Loc.T("Full recovery", "Hồi phục toàn bộ"), Loc.T("Both of the above. Injuries and bans are handled below", "Làm cả hai việc trên. Chấn thương và án treo giò xử lý ở bên dưới"), "#38BDF8", [PlayerField.Condition, PlayerField.MatchSharpness, PlayerField.Jadedness, PlayerField.Morale]),
+            ScoutText(Loc.T("Actions only go into the draft. Press Apply to write to the game.", "Các thao tác chỉ đưa vào bản nháp. Bấm Áp dụng để ghi vào game.")) } };
+        var quickCard = ConceptUi.Card(Loc.T("Quick actions", "Thao tác nhanh"), quick);
 
         var top = new Grid { ColumnSpacing = 14, RowSpacing = 14 };
         top.Children.Add(valuesCard); top.Children.Add(quickCard);
@@ -235,8 +235,8 @@ public sealed partial class MainWindow
         top.SizeChanged += (_, _) => Reflow(top.Bounds.Width); Reflow(1100);
 
         var lists = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 420, Gap = 14, Children = {
-            ConceptUi.Card("Chấn thương", ScreenLayout.Inset(InjuryPanel(player))),
-            ConceptUi.Card("Không thể thi đấu & án phạt", ScreenLayout.Inset(UnavailabilityPanel(player))) } };
+            ConceptUi.Card(Loc.T("Injury", "Chấn thương"), ScreenLayout.Inset(InjuryPanel(player))),
+            ConceptUi.Card(Loc.T("Unavailability & bans", "Không thể ra sân & án phạt"), ScreenLayout.Inset(UnavailabilityPanel(player))) } };
         return new StackPanel { Spacing = 14, Children = { top, lists } };
     }
 
@@ -244,18 +244,18 @@ public sealed partial class MainWindow
     static string NotePath(int id) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Fm27Editor", "notes", $"{id}.txt");
     Control PlayerNotesWorkspace(PlayerRecord player)
     {
-        if (player.Id is not { } id) return ScoutText("Chưa có ID cầu thủ để lưu ghi chú.");
+        if (player.Id is not { } id) return ScoutText(Loc.T("No player ID to save the note under.", "Chưa có ID cầu thủ để lưu ghi chú."));
         string before;
         try { before = File.Exists(NotePath(id)) ? File.ReadAllText(NotePath(id)) : ""; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ScoutText(UserMessage.For(ex)); }
-        var input = new TextBox { Text = noteDrafts.GetValueOrDefault(id, before), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 260, Watermark = "Ghi chú tuyển trạch của bạn…" };
+        var input = new TextBox { Text = noteDrafts.GetValueOrDefault(id, before), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 260, Watermark = Loc.T("Your scouting notes…", "Ghi chú trinh sát của bạn…") };
         input.PropertyChanged += (_, e) =>
         {
             if (e.Property != TextBox.TextProperty) return;
             if (input.Text == before) noteDrafts.Remove(id); else noteDrafts[id] = input.Text ?? "";
             MarkSection(player, "Information", noteDrafts.ContainsKey(id)); UpdateScalarDraftState(player);
         };
-        string Count() => $"{input.Text?.Length ?? 0:N0} ký tự · lưu trên máy theo ID cầu thủ khi Áp dụng, không ghi vào save FM";
+        string Count() => Loc.T($"{input.Text?.Length ?? 0:N0} characters · stored on this computer by player ID when you Apply, not written to the FM save", $"{input.Text?.Length ?? 0:N0} ký tự · lưu trên máy theo ID cầu thủ khi bấm Áp dụng, không ghi vào save FM");
         var count = ScoutText(Count());
         input.TextChanged += (_, _) => count.Text = Count();
         return new StackPanel { Spacing = 8, Children = { input, count } };
@@ -265,6 +265,6 @@ public sealed partial class MainWindow
         if (selected?.Id is not { } id || !noteDrafts.TryGetValue(id, out var text)) return;
         Directory.CreateDirectory(Path.GetDirectoryName(NotePath(id))!);
         File.WriteAllText(NotePath(id), text); noteDrafts.Remove(id);
-        status.Text = "Đã lưu ghi chú trên máy.";
+        status.Text = Loc.T("Note saved on this computer.", "Đã lưu ghi chú trên máy.");
     }
 }

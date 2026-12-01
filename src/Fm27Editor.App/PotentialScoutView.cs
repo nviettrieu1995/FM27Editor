@@ -28,7 +28,7 @@ public sealed partial class MainWindow
     Control PotentialScoutPanel(PlayerRecord player)
     {
         var root = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
-        root.Children.Add(ScreenLayout.Heading("Đối chiếu hiện tại & Tiềm năng", "So phong cách với cầu thủ trong dữ liệu đã tải; dự phóng PA là một kịch bản, không phải kết quả chắc chắn."));
+        root.Children.Add(ScreenLayout.Heading(Loc.T("Now vs Potential", "Hiện tại & Tiềm năng"), Loc.T("Compares style with players in the loaded data; the PA projection is a scenario, not a certainty.", "So lối chơi với các cầu thủ trong dữ liệu đã tải; mức PA dự kiến chỉ là giả định, không chắc chắn.")));
         var position = new ComboBox { ItemsSource = Enum.GetValues<PlayerPosition>(), SelectedItem = Enum.GetValues<PlayerPosition>().OrderByDescending(player.Position).First(), MinWidth = 170 };
         var role = new ComboBox { ItemsSource = RoleScores.All.Select(r => r.Code).ToArray(), SelectedItem = RoleScores.BestFitRole(player).Role.Code, MinWidth = 120 };
         void RefreshRoles()
@@ -43,26 +43,26 @@ public sealed partial class MainWindow
         position.MinWidth = 230; role.MinWidth = 220;
         ScreenLayout.ScoutPicker(position); ScreenLayout.ScoutPicker(role); ScreenLayout.ScoutPicker(style);
         // Runs by itself on open and after every choice; a newer choice cancels the run in progress.
-        root.Children.Add(new WrapPanel { Children = { ScoutField("Vị trí", position), ScoutField("Vai trò", role), ScoutField("Phong cách", style) } });
-        var summary = ScoutText($"CA {player.CurrentAbility} / PA {(player.PotentialAbility > 0 ? player.PotentialAbility.ToString() : "chưa xác định")} | Tuổi {player.Age?.ToString() ?? "?"}"); root.Children.Add(summary);
-        root.Children.Add(ScoutText("Dự phóng là trần giả định nếu phát triển tới PA, giữ tương quan sở trường; không dự đoán chắc chắn. Chấn thương, thời lượng thi đấu, môi trường và huấn luyện ảnh hưởng phát triển thực tế."));
+        root.Children.Add(new WrapPanel { Children = { ScoutField(Loc.T("Position", "Vị trí"), position), ScoutField(Loc.T("Role", "Vai trò"), role), ScoutField(Loc.T("Style", "Lối đá"), style) } });
+        var summary = ScoutText(Loc.F(Loc.T("CA {0} / PA {1} | Age {2}", "CA {0} / PA {1} | {2} tuổi"), player.CurrentAbility, player.PotentialAbility > 0 ? player.PotentialAbility.ToString() : Loc.T("unknown", "chưa rõ"), player.Age?.ToString() ?? "?")); root.Children.Add(summary);
+        root.Children.Add(ScoutText(Loc.T("The projection is an assumed ceiling if he develops to PA, keeping his strengths in proportion; it's not a firm prediction. Injuries, playing time, environment and training affect real development.", "Mức dự kiến là trần giả định nếu cầu thủ phát triển hết tới PA và giữ nguyên thế mạnh; không phải dự đoán chắc chắn. Chấn thương, thời gian ra sân, môi trường và tập luyện đều ảnh hưởng tới phát triển thực tế.")));
         DataGrid Table()
         {
             var t = ToolGrid.Create(); t.Height = 180;
-            ScoutColumn(t, "Cầu thủ đối chiếu", "Name", 240); ScoutColumn(t, "Giống phong cách %", "Similarity", 150);
-            ScoutColumn(t, "CA", "CA", 70); ScoutColumn(t, "Chênh CA", "Gap", 100); return t;
+            ScoutColumn(t, Loc.T("Comparison player", "Cầu thủ để so"), "Name", 240); ScoutColumn(t, Loc.T("Style match %", "Giống lối chơi %"), "Similarity", 150);
+            ScoutColumn(t, "CA", "CA", 70); ScoutColumn(t, Loc.T("CA gap", "Chênh CA"), "Gap", 100); return t;
         }
         var now = Table(); var future = Table();
         var nowView = ScreenLayout.TableState(now, out var nowState);
         var futureView = ScreenLayout.TableState(future, out var futureState);
         root.Children.Add(new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 590, Children = {
-            UiKit.Card("Hiện tại giống ai trong dữ liệu đã tải", nowView),
-            UiKit.Card("Nếu đạt trần PA, gần ai hiện tại", futureView) } });
+            UiKit.Card(Loc.T("Who he resembles now in the loaded data", "Hiện giờ giống ai trong dữ liệu đã tải"), nowView),
+            UiKit.Card(Loc.T("Who he'd be close to at his PA ceiling", "Nếu chạm trần PA thì gần ai"), futureView) } });
         now.ItemsSource = future.ItemsSource = Array.Empty<ScoutComparisonRow>();
         var legends = ToolGrid.Create(); legends.Height = 200;
-        ScoutColumn(legends, "Huyền thoại", "Name", 260); ScoutColumn(legends, "Giống hiện tại %", "Now", 140);
-        ScoutColumn(legends, "Giống khi đạt PA %", "Future", 160); ScoutColumn(legends, "CA / PA huyền thoại", "Ability", 150);
-        root.Children.Add(UiKit.Card("Giống huyền thoại nào", legends));
+        ScoutColumn(legends, Loc.T("Legend", "Huyền thoại"), "Name", 260); ScoutColumn(legends, Loc.T("Match now %", "Giống hiện tại %"), "Now", 140);
+        ScoutColumn(legends, Loc.T("Match at PA %", "Giống khi đạt PA %"), "Future", 160); ScoutColumn(legends, Loc.T("Legend CA / PA", "CA / PA huyền thoại"), "Ability", 150);
+        root.Children.Add(UiKit.Card(Loc.T("Which legend he resembles", "Giống huyền thoại nào"), legends));
         var explanation = ScoutText(""); root.Children.Add(explanation);
         CancellationTokenSource? work = null; int version = 0;
         void Reset()
@@ -71,8 +71,8 @@ public sealed partial class MainWindow
             now.ItemsSource = future.ItemsSource = null; explanation.Text = "";
             nowState.IsVisible = futureState.IsVisible = true;
             nowState.Content = futureState.Content = null;
-            nowState.Content = ScreenLayout.Empty("Đang đối chiếu…", "Kết quả tự cập nhật theo lựa chọn.");
-            futureState.Content = ScreenLayout.Empty("Đang đối chiếu…", "Kết quả tự cập nhật theo lựa chọn.");
+            nowState.Content = ScreenLayout.Empty(Loc.T("Comparing…", "Đang so sánh…"), Loc.T("Results update as you change the options.", "Kết quả tự cập nhật khi bạn đổi lựa chọn."));
+            futureState.Content = ScreenLayout.Empty(Loc.T("Comparing…", "Đang so sánh…"), Loc.T("Results update as you change the options.", "Kết quả tự cập nhật khi bạn đổi lựa chọn."));
             summary.Text = $"CA {player.CurrentAbility} / PA {(player.PotentialAbility > 0 ? player.PotentialAbility.ToString() : "?")}";
         }
         async void Run()
@@ -80,7 +80,7 @@ public sealed partial class MainWindow
             Reset();
             if (position.SelectedItem is not PlayerPosition pos || role.SelectedItem is not string code || style.SelectedItem is not TacticalStyle chosenStyle) return;
             var r = RoleScores.All.Single(r => r.Code == code);
-            if (!TacticalScout.RolesFor(pos).Contains(r)) { explanation.Text = "Chọn role phù hợp vị trí."; return; }
+            if (!TacticalScout.RolesFor(pos).Contains(r)) { explanation.Text = Loc.T("Pick a role that fits the position.", "Chọn vai trò hợp với vị trí."); return; }
             var candidates = ScoutPlayers().Where(p => p.Gender == player.Gender).ToArray();
             work?.Cancel(); work?.Dispose(); work = new(); var token = work.Token; int current = ++version;
             nowState.IsVisible = futureState.IsVisible = false;
@@ -103,23 +103,23 @@ public sealed partial class MainWindow
                 if (current != version || token.IsCancellationRequested) return;
                 ScoutComparisonRow Row(PlayerMatch m) => new(m.Player.DisplayName, m.Similarity.ToString("0.0"), m.Player.CurrentAbility.ToString(), m.AbilityGap.ToString("0"));
                 now.ItemsSource = result.currentMatches.Select(Row).ToArray(); future.ItemsSource = result.futureMatches.Select(Row).ToArray();
-                legends.ItemsSource = result.legendRows.Select(x => new LegendComparisonRow(x.Legend.DisplayName, x.Now.ToString("0.0"), x.Future is { } f ? f.ToString("0.0") : "PA chưa xác định",
+                legends.ItemsSource = result.legendRows.Select(x => new LegendComparisonRow(x.Legend.DisplayName, x.Now.ToString("0.0"), x.Future is { } f ? f.ToString("0.0") : Loc.T("PA unknown", "PA chưa rõ"),
                     $"{x.Legend.CurrentAbility} / {x.Legend.PotentialAbility}")).ToArray();
                 nowState.IsVisible = result.currentMatches.Count == 0;
                 futureState.IsVisible = result.futureMatches.Count == 0;
-                nowState.Content = ScreenLayout.Empty("Không có cầu thủ đối chiếu", "Chưa có ứng viên cùng vị trí trong dữ liệu đang tải.");
-                futureState.Content = result.projected is null ? ScreenLayout.Empty("Chưa thể dự phóng", "PA chưa xác định hoặc không cao hơn CA hiện tại.")
-                    : ScreenLayout.Empty("Không có cầu thủ đối chiếu", "Chưa có ứng viên cùng vị trí trong dữ liệu đang tải.");
+                nowState.Content = ScreenLayout.Empty(Loc.T("No players to compare", "Không có cầu thủ để so"), Loc.T("No candidates in the same position in the loaded data.", "Dữ liệu đang tải chưa có ai cùng vị trí."));
+                futureState.Content = result.projected is null ? ScreenLayout.Empty(Loc.T("Can't project yet", "Chưa dự đoán được"), Loc.T("PA is unknown or not above current CA.", "PA chưa rõ hoặc không cao hơn CA hiện tại."))
+                    : ScreenLayout.Empty(Loc.T("No players to compare", "Không có cầu thủ để so"), Loc.T("No candidates in the same position in the loaded data.", "Dữ liệu đang tải chưa có ai cùng vị trí."));
                 var potential = result.projected is null ? null : TacticalScout.Rate(result.projected, r, pos, chosenStyle);
-                summary.Text = $"Hiện tại: {result.rating.Grade} {result.rating.Score:0.0} | CA {player.CurrentAbility} / RCA {RcaCalculator.Calculate(player)} | " +
-                    (potential is null ? "Tiềm năng: chưa xác định PA hợp lệ" : $"Trần giả định: {potential.Grade} {potential.Score:0.0} | PA {player.PotentialAbility} / RCA dự phóng {RcaCalculator.Calculate(result.projected!)} | Dư địa CA–PA {Math.Max(0, player.PotentialAbility - player.CurrentAbility)}");
+                summary.Text = Loc.T($"Now: {result.rating.Grade} {result.rating.Score:0.0} | CA {player.CurrentAbility} / RCA {RcaCalculator.Calculate(player)} | ", $"Hiện tại: {result.rating.Grade} {result.rating.Score:0.0} | CA {player.CurrentAbility} / RCA {RcaCalculator.Calculate(player)} |") +
+                    (potential is null ? Loc.T("Potential: no valid PA", "Tiềm năng: chưa có PA hợp lệ") : Loc.T($"Assumed ceiling: {potential.Grade} {potential.Score:0.0} | PA {player.PotentialAbility} / projected RCA {RcaCalculator.Calculate(result.projected!)} | CA–PA room {Math.Max(0, player.PotentialAbility - player.CurrentAbility)}", $"Trần giả định: {potential.Grade} {potential.Score:0.0} | PA {player.PotentialAbility} / RCA dự kiến {RcaCalculator.Calculate(result.projected!)} | Còn lên được {Math.Max(0, player.PotentialAbility - player.CurrentAbility)} CA"));
                 var best = result.futureMatches.FirstOrDefault();
                 string Name(PlayerAttribute a) => AttributeLabel(a);
                 var strong = r.Primary.Where(a => player.Attribute(a) >= 15).OrderByDescending(player.Attribute).Select(a => $"{Name(a)} {player.Attribute(a)}").ToArray();
                 var weak = r.Primary.Where(a => player.Attribute(a) < 11).OrderBy(player.Attribute).Select(a => $"{Name(a)} {player.Attribute(a)}").ToArray();
-                explanation.Text = $"Mạnh: {(strong.Length > 0 ? string.Join(", ", strong) : "chưa có thuộc tính chính ≥ 15")}\nCần cải thiện: {(weak.Length > 0 ? string.Join(", ", weak) : "không có thuộc tính chính dưới 11")}\n" +
-                    (best is null ? "Chưa đủ dữ liệu để tìm đối chiếu tương lai." : best.Similarity < 75 ? "Phong cách khác biệt trong nhóm đối chiếu đã tải; chưa đủ cơ sở kết luận là ngôi sao độc nhất." : $"Đối chiếu tương lai gần nhất: {best.Player.DisplayName}. Giống phong cách không đồng nghĩa cùng đẳng cấp.") +
-                    "\nĐộ giống: so chênh lệch thuộc tính quanh trung bình profile trên nhóm thuộc tính role; xếp hạng có tính chênh CA. Chỉ so cầu thủ quen vị trí ≥15/20.";
+                explanation.Text = Loc.F(Loc.T("Strengths: {0}\nNeeds work: {1}\n", "Điểm mạnh: {0}\nCần cải thiện: {1}\n"), strong.Length > 0 ? string.Join(", ", strong) : Loc.T("no key attribute at 15 or above yet", "chưa có chỉ số chính nào từ 15 trở lên"), weak.Length > 0 ? string.Join(", ", weak) : Loc.T("no key attribute below 11", "không có chỉ số chính nào dưới 11")) +
+                    (best is null ? Loc.T("Not enough data to find a future comparison.", "Chưa đủ dữ liệu để tìm người so sánh trong tương lai.") : best.Similarity < 75 ? Loc.T("A distinct style within the loaded comparison group; not enough to call him a one-of-a-kind star.", "Lối chơi khá khác biệt so với nhóm đã tải; chưa đủ cơ sở để nói là ngôi sao có một không hai.") : Loc.T($"Closest future match: {best.Player.DisplayName}. A similar style doesn't mean the same level.", $"Tương lai gần giống nhất: {best.Player.DisplayName}. Giống lối chơi không có nghĩa là cùng đẳng cấp.")) +
+                    Loc.T("\nSimilarity: compares attribute differences around the profile average over the role's attributes; the ranking includes the CA gap. Only players with position familiarity ≥15/20 are compared.", "\nĐộ giống: so độ chênh các chỉ số quanh mức trung bình, trên nhóm chỉ số của vai trò; xếp hạng có tính cả chênh lệch CA. Chỉ so với cầu thủ quen vị trí từ 15/20 trở lên.");
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { if (current == version) explanation.Text = UserMessage.For(ex); }

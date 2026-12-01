@@ -222,7 +222,7 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
         left.Children.Add(ListGrid);
         viewRoot.Children.Add(left);
         viewRoot.Children.Add(emptyList);
-        emptyList.Content = ScreenLayout.Empty("Chưa có dữ liệu", "Bấm Tải dữ liệu Game để bắt đầu.");
+        emptyList.Content = ScreenLayout.Empty(Loc.T("No data yet", "Chưa có dữ liệu"), Loc.T("Press Load Game to start.", "Bấm Tải dữ liệu Game để bắt đầu."));
 
         var scroll = new ScrollViewer
         {
@@ -274,7 +274,7 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
         ListGrid.ItemsSource = null;
         resultCount.Text = "0 / 0";
         emptyList.IsVisible = true;
-        emptyList.Content = ScreenLayout.Empty("Chưa có dữ liệu", "Bấm Tải dữ liệu Game để bắt đầu.");
+        emptyList.Content = ScreenLayout.Empty(Loc.T("No data yet", "Chưa có dữ liệu"), Loc.T("Press Load Game to start.", "Bấm Tải dữ liệu Game để bắt đầu."));
         HeaderHost.Content = null;
         RailHost.Content = null;
         Editor.Children.Clear();
@@ -312,7 +312,7 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
         loadError = null;
         try
         {
-            if (Rows.Count == 0) { emptyList.IsVisible = true; emptyList.Content = ScreenLayout.Empty("Đang đọc dữ liệu", Loc.F("Loading {0}...", Loc.S(plural))); }
+            if (Rows.Count == 0) { emptyList.IsVisible = true; emptyList.Content = ScreenLayout.Empty(Loc.T("Reading data", "Đang đọc dữ liệu"), Loc.F("Loading {0}...", Loc.S(plural))); }
             if (reportStatus) Host.SetStatus(Loc.F("Loading {0}...", Loc.S(plural)));
             BeforeLoad();
             var loaded = await Task.Run(() => LoadRows(session, data));
@@ -329,7 +329,7 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
             if (current == loadGeneration)
             {
                 hasLoaded = false; loadError = ex;
-                if (Rows.Count == 0) { emptyList.IsVisible = true; emptyList.Content = ScreenLayout.Empty("Không đọc được danh sách", UserMessage.For(ex)); }
+                if (Rows.Count == 0) { emptyList.IsVisible = true; emptyList.Content = ScreenLayout.Empty(Loc.T("Couldn't read the list", "Không đọc được danh sách"), UserMessage.For(ex)); }
             }
             throw;
         }
@@ -360,8 +360,8 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
         resultCount.Text = $"{filtered.Count:N0} / {Rows.Count:N0}";
         emptyList.IsVisible = filtered.Count == 0;
         emptyList.Content = Rows.Count > 0
-            ? ScreenLayout.Empty("Không có kết quả", "Thử tên khác hoặc xóa bộ lọc đang áp dụng.")
-            : ScreenLayout.Empty("Chưa có dữ liệu", "Tải dữ liệu Game hoặc chọn lại mục này để đọc danh sách.");
+            ? ScreenLayout.Empty(Loc.T("No results", "Không có kết quả"), Loc.T("Try another name or clear the active filters.", "Thử tên khác hoặc xóa bộ lọc đang bật."))
+            : ScreenLayout.Empty(Loc.T("No data yet", "Chưa có dữ liệu"), Loc.T("Load game data or reopen this section to read the list.", "Tải dữ liệu Game hoặc mở lại mục này để đọc danh sách."));
         if (keep is not null)
         {
             ulong kept = AddressOf(keep);

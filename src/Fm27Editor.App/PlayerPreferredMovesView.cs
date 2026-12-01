@@ -8,12 +8,12 @@ namespace Fm27Editor.App;
 
 public sealed partial class MainWindow
 {
-    internal static readonly string[] TraitStatusFilters = ["Tất cả", "Đang sở hữu", "Chưa sở hữu", "Đề xuất", "Nên loại bỏ", "Xung đột"];
+    internal static readonly string[] TraitStatusFilters = [Loc.T("All", "Tất cả"), Loc.T("Owned", "Đang có"), Loc.T("Not owned", "Chưa có"), Loc.T("Suggested", "Nên học"), Loc.T("Should remove", "Nên bỏ"), Loc.T("Conflicts", "Xung đột")];
     static (string Text, string Tone) VerdictTag(TraitVerdict verdict) => verdict switch
     {
-        TraitVerdict.Recommended => ("Đề xuất", "#4ADE80"),
-        TraitVerdict.Discouraged => ("Nên loại bỏ", "#FACC15"),
-        TraitVerdict.Conflict => ("Xung đột", "#F87171"),
+        TraitVerdict.Recommended => (Loc.T("Suggested", "Nên học"), "#4ADE80"),
+        TraitVerdict.Discouraged => (Loc.T("Should remove", "Nên bỏ"), "#FACC15"),
+        TraitVerdict.Conflict => (Loc.T("Conflicts", "Xung đột"), "#F87171"),
         _ => ("", "#94A3B8"),
     };
     static Border TagPill(string text, string tone) => new()
@@ -27,13 +27,13 @@ public sealed partial class MainWindow
     {
         var session = backend.Session;
         var access = new PreferredMovesAccess(session.Memory, session.Profile, session.Game.ModuleBase);
-        if (access.Read(player) is not { } current) return ScreenLayout.Empty("Chưa đọc được traits", "Tải lại dữ liệu Game để kiểm tra cầu thủ này. Không có giá trị nào được thay thế bằng mặc định.");
+        if (access.Read(player) is not { } current) return ScreenLayout.Empty(Loc.T("Preferred moves couldn't be read", "Chưa đọc được thói quen thi đấu"), Loc.T("Reload game data to check this player. No value was replaced with a default.", "Tải lại dữ liệu Game để kiểm tra cầu thủ này. Không có giá trị nào bị thay bằng mặc định."));
         if (!drafts.TryGetValue(player.Address, out var draft)) drafts[player.Address] = draft = new PlayerDraft(player);
-        if (draft.Legend is not null) return ScreenLayout.Empty("Đang có bản nháp huyền thoại", "Lưu hoặc bỏ bản nháp huyền thoại trước khi chỉnh traits.");
+        if (draft.Legend is not null) return ScreenLayout.Empty(Loc.T("Legend draft in progress", "Đang có bản nháp huyền thoại"), Loc.T("Save or drop the legend draft before editing preferred moves.", "Lưu hoặc bỏ bản nháp huyền thoại trước khi sửa thói quen."));
         ulong displayed = draft.WonderkidTraits?.Value ?? current;
 
         // Filters
-        var search = new TextBox { Watermark = "Tìm thói quen…", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var search = new TextBox { Watermark = Loc.T("Search preferred moves…", "Tìm thói quen…"), HorizontalAlignment = HorizontalAlignment.Stretch };
         int statusIndex = 0;
         var positions = Enum.GetValues<PlayerPosition>();
         var position = new ComboBox { ItemsSource = positions, SelectedItem = positions.OrderByDescending(player.Position).First(), HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -48,7 +48,7 @@ public sealed partial class MainWindow
         var rows = new Grid[boxes.Length];
         var verdictTags = new Border[boxes.Length];
         var list = new StackPanel { Spacing = 2 };
-        var noMatch = ScreenLayout.Empty("Không tìm thấy thói quen", "Thử từ khóa khác hoặc đặt lại bộ lọc."); noMatch.IsVisible = false;
+        var noMatch = ScreenLayout.Empty(Loc.T("No preferred moves found", "Không tìm thấy thói quen nào"), Loc.T("Try another keyword or reset the filters.", "Thử từ khóa khác hoặc đặt lại bộ lọc.")); noMatch.IsVisible = false;
         var count = ScoutText("");
         // Status filters live in the filter card; built once and only relabelled, so keyboard focus survives.
         var statusList = new StackPanel { Spacing = 4 };
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(verdictTags[i], 2); verdictTags[i].HorizontalAlignment = HorizontalAlignment.Left; row.Children.Add(verdictTags[i]);
             rows[i] = row;
         }
-        groupFilter.ItemsSource = new[] { "Tất cả nhóm" }.Concat(Enumerable.Range(0, boxes.Length).Select(TraitBrowseGroups.Category).Distinct()).ToArray(); groupFilter.SelectedIndex = 0;
+        groupFilter.ItemsSource = new[] { Loc.T("All groups", "Tất cả nhóm") }.Concat(Enumerable.Range(0, boxes.Length).Select(TraitBrowseGroups.Category).Distinct()).ToArray(); groupFilter.SelectedIndex = 0;
 
         // Advice
         var fit = new ContentControl(); var strengths = new ContentControl(); var suggestions = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
@@ -93,8 +93,8 @@ public sealed partial class MainWindow
             return panel;
         }
         var advice = new StackPanel { Spacing = 14, Margin = new Thickness(12), Children = {
-            fit, Section("Điểm mạnh", strengths), Section("Gợi ý bổ sung", suggestions), Section("Lưu ý", cautions), Section("Thay đổi trong bản nháp", changes),
-            ScoutText("Đề xuất, nên loại bỏ và % phù hợp dựa trên thuộc tính liên quan của từng thói quen và nhóm vai trò (quy ước của tool), không phải đánh giá của game. Vai trò chọn tay vì tool chưa đọc được tactics đang dùng trong save.") } };
+            fit, Section(Loc.T("Strengths", "Điểm mạnh"), strengths), Section(Loc.T("Worth adding", "Nên học thêm"), suggestions), Section(Loc.T("Watch out", "Cần lưu ý"), cautions), Section(Loc.T("Changes in the draft", "Thay đổi trong bản nháp"), changes),
+            ScoutText(Loc.T("Suggested, should-remove and fit % come from each move's related attributes and the role group (the tool's own rule), not the game's judgement. The role is picked by hand because the tool can't read the tactic used in the save yet.", "Nên học, nên bỏ và % phù hợp được tính từ các chỉ số liên quan của từng thói quen và nhóm vai trò (quy ước của tool), không phải đánh giá của game. Vai trò phải chọn tay vì tool chưa đọc được tactic đang dùng trong save.")) } };
 
         void Filter()
         {
@@ -111,7 +111,7 @@ public sealed partial class MainWindow
                 rows[i].IsVisible = show; if (show) visible++;
             }
             noMatch.IsVisible = visible == 0;
-            count.Text = $"{visible} / {boxes.Length} mục";
+            count.Text = Loc.T($"{visible} / {boxes.Length} items", $"{visible} / {boxes.Length} mục");
         }
         void Order()
         {
@@ -133,19 +133,19 @@ public sealed partial class MainWindow
                 recommended = TraitAdvice.Recommended(snapshot, r); discouraged = TraitAdvice.Discouraged(snapshot, r, selectedStyle);
                 var rating = TacticalScout.Rate(snapshot, r, selectedPosition, selectedStyle);
                 fit.Content = new StackPanel { Spacing = 2, Children = {
-                    new TextBlock { Text = "Phù hợp với vai trò (ước tính)", FontSize = 12, Foreground = UiKit.TextMuted },
+                    new TextBlock { Text = Loc.T("Role fit (estimate)", "Độ hợp vai trò (ước tính)"), FontSize = 12, Foreground = UiKit.TextMuted },
                     new TextBlock { Text = $"{rating.Score:0.0}% · {rating.Grade}", FontSize = 26, FontWeight = FontWeight.Bold, Foreground = UiKit.Brush(rating.Score >= 75 ? "#4ADE80" : rating.Score >= 55 ? "#FACC15" : "#F87171") } } };
                 var all = r.Primary.Concat(r.Secondary).Distinct().ToArray();
                 strengths.Content = Bullets(all.Where(a => snapshot.Attribute(a) >= 15).OrderByDescending(snapshot.Attribute).Take(6).Select(a => $"{AttributeLabel(a)} {snapshot.Attribute(a)}"),
-                    "Chưa có thuộc tính nào của vai trò từ 15 trở lên.");
-                var weak = r.Primary.Where(a => snapshot.Attribute(a) < 11).OrderBy(snapshot.Attribute).Select(a => $"{AttributeLabel(a)} {snapshot.Attribute(a)}: điểm yếu với vai trò này");
+                    Loc.T("No role attribute is 15 or higher yet.", "Chưa có chỉ số nào của vai trò này đạt từ 15 trở lên."));
+                var weak = r.Primary.Where(a => snapshot.Attribute(a) < 11).OrderBy(snapshot.Attribute).Select(a => Loc.T($"{AttributeLabel(a)} {snapshot.Attribute(a)}: weak for this role", $"{AttributeLabel(a)} {snapshot.Attribute(a)}: điểm yếu ở vai trò này"));
                 var conflicts = Enumerable.Range(0, boxes.Length).Where(i => (moves >> i & 1) != 0 && TraitAdvice.ConflictsWith(i, moves).Any())
-                    .Select(i => $"{PreferredMovesLabels.Display(i)} xung đột với {string.Join(", ", TraitAdvice.ConflictsWith(i, moves).Select(PreferredMovesLabels.Display))}");
+                    .Select(i => Loc.F(Loc.T("{0} clashes with {1}", "{0} kỵ với {1}"), PreferredMovesLabels.Display(i), string.Join(", ", TraitAdvice.ConflictsWith(i, moves).Select(PreferredMovesLabels.Display))));
                 var poor = Enumerable.Range(0, boxes.Length).Where(i => (moves >> i & 1) != 0 && (discouraged >> i & 1) != 0 && !TraitAdvice.ConflictsWith(i, moves).Any())
-                    .Select(i => TraitAdvice.Fit(snapshot, i) is { } f ? $"{PreferredMovesLabels.Display(i)}: thuộc tính liên quan chỉ đạt {f:0}%" : $"{PreferredMovesLabels.Display(i)}: thói quen bất lợi");
-                cautions.Content = Bullets(weak.Concat(conflicts).Concat(poor).Distinct(), "Không có điểm yếu hay thói quen bất lợi đáng kể.");
+                    .Select(i => TraitAdvice.Fit(snapshot, i) is { } f ? Loc.T($"{PreferredMovesLabels.Display(i)}: related attributes only reach {f:0}%", $"{PreferredMovesLabels.Display(i)}: chỉ số liên quan mới đạt {f:0}%") : Loc.T($"{PreferredMovesLabels.Display(i)}: unhelpful move", $"{PreferredMovesLabels.Display(i)}: thói quen gây bất lợi"));
+                cautions.Content = Bullets(weak.Concat(conflicts).Concat(poor).Distinct(), Loc.T("No notable weakness or unhelpful moves.", "Không có điểm yếu hay thói quen bất lợi đáng kể."));
             }
-            else { recommended = discouraged = 0; fit.Content = ScoutText("Vị trí này chưa có vai trò để đánh giá."); strengths.Content = cautions.Content = null; }
+            else { recommended = discouraged = 0; fit.Content = ScoutText(Loc.T("No roles to rate for this position yet.", "Vị trí này chưa có vai trò để chấm.")); strengths.Content = cautions.Content = null; }
             for (int i = 0; i < boxes.Length; i++)
             {
                 verdicts[i] = TraitAdvice.Verdict(i, moves, recommended, discouraged);
@@ -156,8 +156,8 @@ public sealed partial class MainWindow
                 fitTexts[i].Text = traitFit is { } f ? $"{f:0}%" : "—";
                 fitTexts[i].Foreground = traitFit is { } g ? UiKit.Brush(g >= 75 ? "#4ADE80" : g > 50 ? "#FACC15" : "#F87171") : UiKit.TextMuted;
                 ToolTip.SetTip(rows[i], TraitAdvice.Profiles.TryGetValue(i, out var profile) && profile.Basis.Length > 0
-                    ? "Độ phù hợp dựa trên: " + string.Join(", ", profile.Basis.Select(a => $"{AttributeLabel(a)} {snapshot.Attribute(a)}"))
-                    : "Thói quen không gắn với thuộc tính cụ thể.");
+                    ? Loc.T("Fit based on: ", "Độ hợp dựa trên:") + string.Join(", ", profile.Basis.Select(a => $"{AttributeLabel(a)} {snapshot.Attribute(a)}"))
+                    : Loc.T("This move isn't tied to specific attributes.", "Thói quen này không gắn với chỉ số cụ thể nào."));
             }
             suggestions.Children.Clear();
             foreach (int i in Enumerable.Range(0, boxes.Length).Where(i => (recommended >> i & 1) != 0 && (moves >> i & 1) == 0))
@@ -167,11 +167,11 @@ public sealed partial class MainWindow
                 add.Click += (_, _) => boxes[bit].IsChecked = true;
                 suggestions.Children.Add(add);
             }
-            if (suggestions.Children.Count == 0) suggestions.Children.Add(ScoutText("Đã có đủ thói quen đề xuất cho vai trò này."));
+            if (suggestions.Children.Count == 0) suggestions.Children.Add(ScoutText(Loc.T("Already has all suggested moves for this role.", "Đã có đủ các thói quen nên có cho vai trò này.")));
             var added = Enumerable.Range(0, boxes.Length).Where(i => (moves >> i & 1) != 0 && (current >> i & 1) == 0).Select(PreferredMovesLabels.Display).ToArray();
             var removed = Enumerable.Range(0, boxes.Length).Where(i => (moves >> i & 1) == 0 && (current >> i & 1) != 0).Select(PreferredMovesLabels.Display).ToArray();
-            changes.Content = added.Length + removed.Length == 0 ? ScoutText("Chưa thay đổi so với game.")
-                : Bullets(added.Select(a => "Thêm: " + a).Concat(removed.Select(r => "Bỏ: " + r)), "");
+            changes.Content = added.Length + removed.Length == 0 ? ScoutText(Loc.T("No change from the game.", "Chưa có gì khác so với game."))
+                : Bullets(added.Select(a => Loc.T("Add: ", "Thêm:") + a).Concat(removed.Select(r => Loc.T("Remove: ", "Bỏ:") + r)), "");
             for (int index = 0; index < chipButtons.Length; index++)
             {
                 int n = index switch { 1 => boxes.Count(b => b.IsChecked == true), 2 => boxes.Count(b => b.IsChecked != true), 3 => verdicts.Count(v => v == TraitVerdict.Recommended),
@@ -195,23 +195,23 @@ public sealed partial class MainWindow
         position.SelectionChanged += (_, _) => { Roles(); Advise(true); };
         role.SelectionChanged += (_, _) => Advise(true); style.SelectionChanged += (_, _) => Advise(true);
         search.TextChanged += (_, _) => Filter(); groupFilter.SelectionChanged += (_, _) => Filter();
-        var reset = new Button { Content = "Đặt lại bộ lọc", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var reset = new Button { Content = Loc.T("Reset filters", "Đặt lại bộ lọc"), HorizontalAlignment = HorizontalAlignment.Stretch };
         reset.Click += (_, _) => { search.Text = ""; statusIndex = 0; groupFilter.SelectedIndex = 0; Advise(false); };
-        var clear = new Button { Content = "Bỏ chọn các mục đang hiện", IsEnabled = session.CanWrite };
+        var clear = new Button { Content = Loc.T("Untick visible items", "Bỏ chọn các mục đang hiện"), IsEnabled = session.CanWrite };
         clear.Click += (_, _) => { foreach (int i in Enumerable.Range(0, boxes.Length).Where(i => rows[i].IsVisible)) boxes[i].IsChecked = false; };
 
         var filters = new StackPanel { Spacing = 12, Margin = new Thickness(12), Children = {
-            search, ScoutField("Trạng thái", statusList), ScoutField("Vị trí áp dụng", position), ScoutField("Vai trò", role), ScoutField("Phong cách chơi", style),
-            ScoutField("Nhóm thói quen", groupFilter), reset } };
+            search, ScoutField(Loc.T("Status", "Trạng thái"), statusList), ScoutField(Loc.T("Position", "Vị trí"), position), ScoutField(Loc.T("Role", "Vai trò"), role), ScoutField(Loc.T("Play style", "Lối đá"), style),
+            ScoutField(Loc.T("Move group", "Nhóm thói quen"), groupFilter), reset } };
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(4, 0, 4, 6) };
         header.Children.Add(count);
-        var fitHeader = new TextBlock { Text = "Phù hợp", FontSize = 11.5, Foreground = UiKit.TextMuted, VerticalAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(fitHeader, "Trung bình các thuộc tính liên quan của thói quen, thang 0–100. Rê chuột lên từng dòng để xem chi tiết.");
+        var fitHeader = new TextBlock { Text = Loc.T("Fit", "Độ hợp"), FontSize = 11.5, Foreground = UiKit.TextMuted, VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(fitHeader, Loc.T("Average of the move's related attributes, on a 0–100 scale. Hover a row for details.", "Trung bình các chỉ số liên quan của thói quen, thang 0–100. Rê chuột lên từng dòng để xem chi tiết."));
         Grid.SetColumn(fitHeader, 1); header.Children.Add(fitHeader);
-        var results = new StackPanel { Spacing = 10, Children = { ConceptUi.Card("Thói quen thi đấu", new StackPanel { Margin = new Thickness(8), Children = { header, list } }), clear } };
+        var results = new StackPanel { Spacing = 10, Children = { ConceptUi.Card(Loc.T("Preferred moves", "Thói quen thi đấu"), new StackPanel { Margin = new Thickness(8), Children = { header, list } }), clear } };
         foreach (var box in boxes) box.IsCheckedChanged += (_, _) => Changed();
         for (int index = 0; index < chipButtons.Length; index++) { int chosen = index; chipButtons[index].Click += (_, _) => { statusIndex = chosen; Advise(false); }; }
         Roles(); Advise(true);
-        return new ConceptDashboard { Children = { ConceptUi.Card("Bộ lọc thói quen", filters), results, ConceptUi.Card("Đánh giá & Gợi ý", advice) } };
+        return new ConceptDashboard { Children = { ConceptUi.Card(Loc.T("Move filters", "Bộ lọc thói quen"), filters), results, ConceptUi.Card(Loc.T("Assessment & tips", "Đánh giá & Gợi ý"), advice) } };
     }
 }

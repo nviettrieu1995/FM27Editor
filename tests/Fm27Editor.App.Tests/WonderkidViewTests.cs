@@ -27,9 +27,9 @@ public class WonderkidViewTests
                 var host = new Window { Content = panel }; host.Show(); AvaloniaTestThread.RunJobs();
                 try
                 {
-                    var scope = panel.GetVisualDescendants().OfType<ComboBox>().Single(c => c.ItemsSource is string[] s && s.Contains("Toàn bộ dữ liệu đã tải"));
-                    Assert.Equal("Toàn bộ dữ liệu đã tải", scope.SelectedItem);
-                    Assert.Contains(panel.GetVisualDescendants().OfType<TabControl>().SelectMany(t => t.Items.Cast<TabItem>()), t => Equals(t.Header, "Đội trẻ"));
+                    var scope = panel.GetVisualDescendants().OfType<ComboBox>().Single(c => c.ItemsSource is string[] s && s.Contains("All loaded data"));
+                    Assert.Equal("All loaded data", scope.SelectedItem);
+                    Assert.Contains(panel.GetVisualDescendants().OfType<TabControl>().SelectMany(t => t.Items.Cast<TabItem>()), t => Equals(t.Header, "Youth team"));
                 }
                 finally { host.Close(); }
             }
@@ -52,7 +52,7 @@ public class WonderkidViewTests
             {
                 var preview = Build("WonderkidPanel", player, new PlayerDraft(player));
                 host.Content = new ScrollViewer { Content = preview }; host.Show(); AvaloniaTestThread.RunJobs();
-                var button = preview.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Random / xem trước"));
+                var button = preview.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Random / preview"));
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); host.UpdateLayout();
                 Assert.NotEmpty(preview.GetVisualDescendants().OfType<DataGrid>().Single().ItemsSource!.Cast<object>());
                 Assert.All(preview.GetVisualDescendants().OfType<NumericUpDown>(), n => Assert.False(n.ShowButtonSpinner));

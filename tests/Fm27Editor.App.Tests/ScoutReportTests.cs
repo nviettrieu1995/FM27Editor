@@ -45,7 +45,7 @@ public class ScoutReportTests
             {
                 host.Show(); AvaloniaTestThread.RunJobs(); host.UpdateLayout();
                 var texts = report.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
-                Assert.Contains("Điểm vai trò (ước tính)", texts);
+                Assert.Contains("Role score (estimate)", texts);
                 Assert.Contains("#1 / 1", texts);
                 var output = Environment.GetEnvironmentVariable("FM27_SCOUT_PREVIEW_DIR");
                 if (!string.IsNullOrWhiteSpace(output))

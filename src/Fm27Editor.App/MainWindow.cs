@@ -59,7 +59,7 @@ public sealed partial class MainWindow : Window
         VerticalAlignment = VerticalAlignment.Center
     };
 
-    readonly TextBox search = new() { Watermark = "Tên, ID, CLB, quốc tịch… · thử: st u21 ca>140 arsenal" };
+    readonly TextBox search = new() { Watermark = Loc.T("Name, ID, club, nationality… · try: st u21 ca>140 arsenal", "Tên, ID, CLB, quốc tịch… · thử gõ: st u21 ca>140 arsenal") };
     readonly ComboBox sortCombo = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly Button sortDirButton = new() { Content = "↓", Width = 28, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center };
     readonly Button resetFiltersButton = new() { Content = Loc.S("Reset") };
@@ -330,7 +330,7 @@ public sealed partial class MainWindow : Window
 
     void InitializeFilterControls()
     {
-        Loc.BindWatermark(search, "Tên, ID, CLB, quốc tịch… · thử: st u21 ca>140 arsenal");
+        Loc.BindWatermark(search, Loc.T("Name, ID, club, nationality… · try: st u21 ca>140 arsenal", "Tên, ID, CLB, quốc tịch… · thử gõ: st u21 ca>140 arsenal"));
         Loc.BindContent(resetFiltersButton, "Reset");
         Loc.BindContent(clearAttrButton, "Clear");
 
@@ -1236,8 +1236,8 @@ public sealed partial class MainWindow : Window
         grid.ItemsSource = result;
         playerEmptyState.IsVisible = result.Count == 0;
         playerEmptyState.Content = rows.Count == 0
-            ? ScreenLayout.Empty("Chưa có dữ liệu cầu thủ", "Bấm Tải dữ liệu Game sau khi mở save trong FM.")
-            : ScreenLayout.Empty("Không có cầu thủ phù hợp", "Thử tên khác hoặc xóa các bộ lọc đang áp dụng.");
+            ? ScreenLayout.Empty(Loc.T("No player data yet", "Chưa có dữ liệu cầu thủ"), Loc.T("Press Load Game after opening a save in FM.", "Mở save trong FM rồi bấm Tải dữ liệu Game."))
+            : ScreenLayout.Empty(Loc.T("No matching players", "Không có cầu thủ nào khớp"), Loc.T("Try another name or clear the active filters.", "Thử tên khác hoặc xóa bộ lọc đang bật."));
         exportCsvButton.IsEnabled = exportJsonButton.IsEnabled = module is PlayersModule;
         PlayerRecord? nextSelection = null;
         if (prevSelectedAddress is { } addr)
@@ -1351,8 +1351,8 @@ public sealed partial class MainWindow : Window
         var rcaBox = ConceptUi.Metric("RCA", playerRcaValue);
         ToolTip.SetTip(rcaBox, Loc.S("Recommended Current Ability"));
         commands.Children.Add(rcaBox);
-        var makeWonderkid = new Button { Content = "Tạo chỉ số", IsEnabled = backend.State.Status == ConnectionStatus.Connected && backend.Session.CanWrite };
-        ToolTip.SetTip(makeWonderkid, "Random chỉ số theo thiết lập hoặc giống huyền thoại, ở tab Năng lực & Thuộc tính.");
+        var makeWonderkid = new Button { Content = Loc.T("Generate", "Tạo chỉ số"), IsEnabled = backend.State.Status == ConnectionStatus.Connected && backend.Session.CanWrite };
+        ToolTip.SetTip(makeWonderkid, Loc.T("Random attributes from your settings or like a legend, in the Abilities & Attributes tab.", "Random chỉ số theo thiết lập hoặc theo mẫu huyền thoại, ở tab Năng lực & Chỉ số."));
         makeWonderkid.Click += (_, _) => NavigatePlayerSection("Make Wonderkid");
         commands.Children.Add(makeWonderkid);
 
@@ -1486,8 +1486,8 @@ public sealed partial class MainWindow : Window
         nativeSections.AddRange([
             new("Information", "Information", () => InformationWorkspace(player, draft, requestedInformation, key => nativeSections.FirstOrDefault(s => s.Key == key)?.Body)),
             new("Make Wonderkid", "Make Wonderkid", () => WonderkidPanel(player, draft)),
-            new("Scout Report", "Báo cáo tuyển trạch", () => ScoutReportPanel(player, draft)),
-            new("Development Forecast", "Dự báo tiềm năng", () => DevelopmentForecastPanel(player, draft)),
+            new("Scout Report", Loc.T("Scout report", "Báo cáo trinh sát"), () => ScoutReportPanel(player, draft)),
+            new("Development Forecast", Loc.T("Potential forecast", "Dự đoán tiềm năng"), () => DevelopmentForecastPanel(player, draft)),
             new("Potential Scout", "Potential Scout", () => PotentialScoutPanel(player)),
             new("Positions", "Positions", () => CreatePitch(player, draft)),
             new("Career Plans", "Career Plans", () => CareerPlansPanel(player)),
@@ -1519,7 +1519,7 @@ public sealed partial class MainWindow : Window
             isSquadMode: false,
             getSquadPlayers: null,
             onStatus: msg => status.Text = msg);
-        nativeSections.Add(new("Actions", "Công cụ", actions));
+        nativeSections.Add(new("Actions", Loc.T("Tools", "Công cụ"), actions));
         var sections = GroupPlayerSections(nativeSections, pendingSection);
         var sectionHost = SectionHost.Build("player", sections, pendingSection is null ? null : PlayerGroupKey(pendingSection),
             null, playerTab?.Rail, this);

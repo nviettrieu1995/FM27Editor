@@ -59,7 +59,7 @@ public class LiveDataQaTests
                 AvaloniaTestThread.RunJobs(); host.UpdateLayout();
                 var texts = panel.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
                 Assert.Contains(texts, t => t.StartsWith("Man Utd ") && t.Contains(" – ") && t.EndsWith("Real Madrid"));
-                Assert.DoesNotContain(texts, t => t == "Thiếu người");
+                Assert.DoesNotContain(texts, t => t == "Missing player");
                 Assert.True(watch.ElapsedMilliseconds < 3000, $"rating took {watch.ElapsedMilliseconds} ms");
                 Capture(host, 1600, 1500, "live-tactics-rating.png");
             }
@@ -81,11 +81,11 @@ public class LiveDataQaTests
             host.Show(); host.UpdateLayout();
             Pick(panel.GetVisualDescendants().OfType<AutoCompleteBox>().First(), "Man Utd");
             AvaloniaTestThread.RunJobs();
-            Find(panel, "Tự xếp đội hình mạnh nhất").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Find(panel, "Auto-pick strongest XI").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             AvaloniaTestThread.RunJobs(); host.UpdateLayout();
             var texts = panel.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
             Assert.Contains(texts, t => t.StartsWith("Đã xếp 11/11"));
-            Find(panel, "Gợi ý tăng cường vị trí yếu").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Find(panel, "Suggest upgrades for weak spots").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         });
         try
         {
@@ -115,7 +115,7 @@ public class LiveDataQaTests
             var striker = panel.GetVisualDescendants().OfType<Canvas>().SelectMany(c => c.Children.OfType<Button>()).First(b => b.Content is TextBlock { Text: { } t } && t.StartsWith("ST\n"));
             striker.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); host.UpdateLayout();
             grid = panel.GetVisualDescendants().OfType<DataGrid>().Single();
-            var maxAge = panel.GetVisualDescendants().OfType<NumericUpDown>().First(n => n.Watermark == "tối đa");
+            var maxAge = panel.GetVisualDescendants().OfType<NumericUpDown>().First(n => n.Watermark == "max");
             maxAge.Value = 21;
         });
         try

@@ -84,7 +84,7 @@ public sealed partial class MainWindow
     {
         var panel = new StackPanel { Spacing = 8 };
         var bans = backend.Session.ReadBans(player);
-        if (bans.Count == 0) panel.Children.Add(ScreenLayout.Empty("Danh sách không thể thi đấu trống", "Không có mục nào trong dữ liệu vừa đọc."));
+        if (bans.Count == 0) panel.Children.Add(ScreenLayout.Empty(Loc.T("Unavailability list is empty", "Không có lệnh cấm thi đấu nào"), Loc.T("Nothing in the data just read.", "Dữ liệu vừa đọc không có mục nào.")));
         var session = backend.Session;
         BanWriter Writer() => new(session.Memory, session.Profile, session.Game.ModuleBase);
         string done = Loc.S("Continue in FM to see updates.");

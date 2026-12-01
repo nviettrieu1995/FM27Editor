@@ -25,10 +25,10 @@ public class ScoutQaUiTests
                 host.Show(); AvaloniaTestThread.RunJobs();
                 var choices = panel.GetVisualDescendants().OfType<ComboBox>().Single(c => c.ItemsSource is IEnumerable<CommunityTactic> entries && entries.Count() == 4);
                 choices.SelectedIndex = 0;
-                Assert.True(Button(panel, "Dùng sơ đồ để scout").IsEnabled);
-                panel.GetVisualDescendants().OfType<TextBox>().Single(t => Equals(t.Watermark, "Link bài tactics trên FMBase")).Text = "https://fm-base.co.uk/threads/different.2/";
+                Assert.True(Button(panel, "Use formation for scouting").IsEnabled);
+                panel.GetVisualDescendants().OfType<TextBox>().Single(t => Equals(t.Watermark, "FMBase tactics thread link")).Text = "https://fm-base.co.uk/threads/different.2/";
                 Assert.Null(choices.SelectedItem);
-                Assert.False(Button(panel, "Dùng sơ đồ để scout").IsEnabled);
+                Assert.False(Button(panel, "Use formation for scouting").IsEnabled);
             }
             finally { host.Close(); main.Close(); }
         });
@@ -67,7 +67,7 @@ public class ScoutQaUiTests
                 var formation = panel.GetVisualDescendants().OfType<ComboBox>().First(c => c.ItemsSource is string[] entries && entries.Contains("4-4-2"));
                 formation.SelectedItem = "4-4-2";
                 Assert.DoesNotContain(panel.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == player!.DisplayName && t.FontSize == 17 /* analysis header, not a table cell */);
-                Assert.False(Button(panel, "Hủy tìm").IsEnabled);
+                Assert.False(Button(panel, "Stop search").IsEnabled);
             });
         }
         finally { AvaloniaTestThread.Run(() => { host?.Close(); main?.Close(); }); }
@@ -92,7 +92,7 @@ public class ScoutQaUiTests
                     host.Show(); AvaloniaTestThread.RunJobs();
                     var grid = module.GetVisualDescendants().OfType<DataGrid>().Single();
                     Assert.All(grid.Columns.Where(c => Equals(c.Header, "CA") || Equals(c.Header, "PA")), c => Assert.True(c.Width.Value >= 55));
-                    Assert.True(grid.Columns.Single(c => Equals(c.Header, "Điểm")).Width.Value >= 70);
+                    Assert.True(grid.Columns.Single(c => Equals(c.Header, "Score")).Width.Value >= 70);
                 }
                 finally { host.Close(); }
             }

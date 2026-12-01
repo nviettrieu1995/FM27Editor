@@ -64,7 +64,7 @@ public class RedesignNavigationTests
         Assert.Equal("Analysis", MainWindow.PlayerGroupKey("Potential Scout"));
         Assert.Equal("Information", MainWindow.PlayerGroupKey("Preferred Moves"));
         Assert.Equal(new[] { "Traits" }, MainWindow.InformationPath("Preferred Moves"));
-        Assert.Equal(new[] { "Tổng quan", "Năng lực & Thuộc tính", "Thói quen thi đấu", "Trạng thái thi đấu", "Hồ sơ & Quan hệ", "Hợp đồng & Chuyển nhượng" }, MainWindow.InformationPages);
+        Assert.Equal(new[] { "Overview", "Abilities & Attributes", "Preferred moves", "Match status", "Profile & Relationships", "Contract & Transfers" }, MainWindow.InformationPages);
     }
 
     [Fact] public void TopbarContainsSixGroupsAndClubsExposeTheirChildModules()

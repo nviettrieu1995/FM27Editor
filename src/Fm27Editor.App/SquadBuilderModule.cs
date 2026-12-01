@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         var data = ScoutPlayers();
         squadBuilderRows = rows; squadBuilderLoadedData = backend.Data;
         squadBuilderModule.Content = data.Count == 0
-            ? new Border { Padding = new Thickness(20), Child = ScoutText("Tải dữ liệu Game để dùng Squad Builder. Scout sẽ tìm trong toàn bộ dữ liệu save.") }
+            ? new Border { Padding = new Thickness(20), Child = ScoutText(Loc.T("Load game data to use Squad Builder. Scouting searches the whole save.", "Tải dữ liệu Game để dùng Squad Builder. Tìm người sẽ quét toàn bộ save.")) }
             : new ScrollViewer { Content = SquadBuilderPanel(null), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
     }
 }

@@ -50,7 +50,7 @@ public class DevelopmentForecastTests
             try
             {
                 host.Show(); AvaloniaTestThread.RunJobs(); host.UpdateLayout();
-                Assert.Contains(page.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Dự kiến*");
+                Assert.Contains(page.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Projected*");
                 var output = Environment.GetEnvironmentVariable("FM27_SCOUT_PREVIEW_DIR");
                 if (!string.IsNullOrWhiteSpace(output))
                 {

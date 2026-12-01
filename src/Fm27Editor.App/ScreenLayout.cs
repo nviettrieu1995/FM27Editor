@@ -12,15 +12,15 @@ internal static class ScreenLayout
     public static Control TableState(Control table, out ContentControl state)
     {
         state = new ContentControl { IsHitTestVisible = false, Margin = new Thickness(12, 42, 12, 0), VerticalAlignment = VerticalAlignment.Top,
-            Content = Empty("Chưa có đối chiếu", "Chọn vị trí/role rồi bấm So sánh để xem kết quả.") };
+            Content = Empty(Loc.T("No comparison yet", "Chưa có gì để so"), Loc.T("Pick a position/role, then press Compare.", "Chọn vị trí/vai trò rồi bấm So sánh để xem kết quả.")) };
         return new Grid { Children = { table, state } };
     }
     public static void ScoutPicker(ComboBox box)
     {
         string Label(object? item) => item switch {
             PlayerPosition p => WonderkidRoleGuide.PositionName(p),
-            TacticalStyle.Balanced => "Cân bằng", TacticalStyle.Possession => "Kiểm soát bóng",
-            TacticalStyle.HighPress => "Pressing tầm cao", TacticalStyle.CounterAttack => "Phản công",
+            TacticalStyle.Balanced => Loc.T("Balanced", "Cân bằng"), TacticalStyle.Possession => Loc.T("Possession", "Kiểm soát bóng"),
+            TacticalStyle.HighPress => Loc.T("High press", "Pressing tầm cao"), TacticalStyle.CounterAttack => Loc.T("Counter-attack", "Phản công"),
             string code when RoleScores.All.FirstOrDefault(r => r.Code == code) is { } role => $"{WonderkidRoleGuide.Name(role)} · {code}",
             _ => item?.ToString() ?? "",
         };

@@ -10,9 +10,9 @@ public class ConceptLayoutTests
     {
         AvaloniaTestThread.Run(() => {
             int edits = 0;
-            var button = ConceptUi.EditableCard("Thông tin cá nhân", new TextBlock { Text = "pending snapshot" }, () => edits++);
+            var button = ConceptUi.EditableCard("Personal details", new TextBlock { Text = "pending snapshot" }, () => edits++);
             Assert.True(button.Focusable);
-            Assert.Equal("Chỉnh sửa Thông tin cá nhân", Avalonia.Automation.AutomationProperties.GetName(button));
+            Assert.Equal("Edit Personal details", Avalonia.Automation.AutomationProperties.GetName(button));
             var host = new Window { Content = new StackPanel { Children = { button } }, Width = 500, Height = 400 };
             try {
                 host.Show(); host.UpdateLayout();

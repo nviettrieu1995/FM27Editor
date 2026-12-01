@@ -20,10 +20,10 @@ public class ScreenLayoutTests
 
     [Fact] public void TraitCategoriesSeparatePassingFromCareerFlags()
     {
-        Assert.Equal("Chuyền bóng & Phối hợp", TraitBrowseGroups.Category(7));
-        Assert.Equal("Chuyền bóng & Phối hợp", TraitBrowseGroups.Category(22));
-        Assert.Equal("Sự nghiệp", TraitBrowseGroups.Category(48));
-        Assert.Equal("Sự nghiệp", TraitBrowseGroups.Category(49));
+        Assert.Equal("Passing & Link-up", TraitBrowseGroups.Category(7));
+        Assert.Equal("Passing & Link-up", TraitBrowseGroups.Category(22));
+        Assert.Equal("Career", TraitBrowseGroups.Category(48));
+        Assert.Equal("Career", TraitBrowseGroups.Category(49));
         Assert.All(Enumerable.Range(0, 61), bit => Assert.False(string.IsNullOrWhiteSpace(TraitBrowseGroups.Category(bit))));
     }
 
@@ -42,7 +42,7 @@ public class ScreenLayoutTests
                 tabs.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Read")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); host.UpdateLayout();
                 Assert.Contains(input, tabs.GetVisualDescendants()); Assert.Equal("pending edit", input.Text);
                 fail = false;
-                tabs.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Thử lại")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); host.UpdateLayout();
+                tabs.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Retry")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); host.UpdateLayout();
                 Assert.Contains(tabs.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "loaded");
             }
             finally { host.Close(); }

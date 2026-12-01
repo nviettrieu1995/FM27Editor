@@ -31,7 +31,7 @@ public sealed partial class MainWindow
     Control ComparisonPanel(PlayerRecord player)
     {
         var panel = new StackPanel { Spacing = 8 };
-        panel.Children.Add(ScreenLayout.Heading("So sánh cầu thủ", "Chọn cầu thủ đối chiếu để xem từng nhóm thuộc tính cạnh nhau."));
+        panel.Children.Add(ScreenLayout.Heading(Loc.T("Compare players", "So sánh cầu thủ"), Loc.T("Pick a player to compare each attribute group side by side.", "Chọn một cầu thủ để so từng nhóm chỉ số cạnh nhau.")));
         var others = rows.OfType<PlayerRecord>().ToList();
         var pick = new Button { Width = 300, HorizontalContentAlignment = HorizontalAlignment.Left, Content = Loc.S("Choose player…") };
         pick.Click += async (_, _) =>
@@ -49,7 +49,7 @@ public sealed partial class MainWindow
 
         if (others.FirstOrDefault(p => p.Address == compareWith) is not { } other || other.Address == player.Address)
         {
-            panel.Children.Add(ScreenLayout.Empty("Chưa chọn cầu thủ đối chiếu", "Bấm Chọn cầu thủ ở phía trên. Các chỉ số sẽ dùng dữ liệu hiện tại trong save."));
+            panel.Children.Add(ScreenLayout.Empty(Loc.T("No player picked to compare", "Chưa chọn cầu thủ để so"), Loc.T("Press Choose player above. Figures use the current data in the save.", "Bấm Chọn cầu thủ ở trên. Số liệu lấy từ save hiện tại.")));
             return panel;
         }
         var grouped = PlayerComparison.Attributes(player, other).GroupBy(r => r.Group).ToDictionary(g => g.Key, g => g.ToList());

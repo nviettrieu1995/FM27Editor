@@ -11,10 +11,10 @@ namespace Fm27Editor.App.Tests;
 public class OverviewRedesignTests
 {
     [Theory]
-    [InlineData(20, 8, "Trái")]
-    [InlineData(6, 19, "Phải")]
-    [InlineData(17, 16, "Cả hai")]
-    [InlineData(18, 14, "Trái")]
+    [InlineData(20, 8, "Left")]
+    [InlineData(6, 19, "Right")]
+    [InlineData(17, 16, "Either")]
+    [InlineData(18, 14, "Left")]
     public void PreferredFootFollowsTheStatedRule(int left, int right, string expected) =>
         Assert.Equal(expected, MainWindow.PreferredFoot(left, right));
 
@@ -47,7 +47,7 @@ public class OverviewRedesignTests
     {
         AvaloniaTestThread.Run(() =>
         {
-            var tabs = WorkspaceTabs.Create(new[] { new WorkspaceTabs.Page("Cá nhân", () => new Panel(), "Personal"), new WorkspaceTabs.Page("Sự nghiệp", () => new TextBlock { Text = "career" }, "Career Plans") }, underline: true);
+            var tabs = WorkspaceTabs.Create(new[] { new WorkspaceTabs.Page("Personal", () => new Panel(), "Personal"), new WorkspaceTabs.Page("Career", () => new TextBlock { Text = "career" }, "Career Plans") }, underline: true);
             var host = new Window { Width = 600, Height = 300, Content = tabs };
             try
             {
@@ -108,7 +108,7 @@ public class OverviewRedesignTests
                     ConceptUi.Metric("RCA", new TextBlock { Text = "150" }), ConceptUi.Metric("CA", new TextBlock { Text = player.CurrentAbility.ToString() }), ConceptUi.Metric("PA", new TextBlock { Text = player.PotentialAbility.ToString() }) } };
                 host.Content = header.Invoke(main, [player, new WrapPanel(), commands, new Border { Width = 94, Height = 94 }]);
                 AvaloniaTestThread.RunJobs(); host.UpdateLayout();
-                Assert.Contains(((Control)host.Content!).GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Chân thuận");
+                Assert.Contains(((Control)host.Content!).GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Preferred foot");
                 if (!string.IsNullOrWhiteSpace(output))
                 {
                     using var image = new RenderTargetBitmap(new PixelSize(width, 160), new Vector(96, 96));

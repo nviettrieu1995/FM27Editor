@@ -33,19 +33,19 @@ public sealed partial class MainWindow
         bool canWrite = backend.State.Status == ConnectionStatus.Connected && backend.Session.CanWrite;
         var summary = new TextBlock { Text = GeneratorSummary(settings), FontSize = 12.5, Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         var random = new Button { Content = "Random", Classes = { "accent" }, MinWidth = 96, IsEnabled = canWrite };
-        ToolTip.SetTip(random, "Tạo một phương án chỉ số mới theo thiết lập và đưa vào bản nháp. Bấm lại để đổi phương án; chỉ ghi khi Áp dụng.");
+        ToolTip.SetTip(random, Loc.T("Builds a new set of attributes from your settings and puts it in the draft. Press again for another set; nothing is written until Apply.", "Tạo bộ chỉ số mới theo thiết lập rồi đưa vào bản nháp. Bấm lần nữa để ra bộ khác; chỉ ghi vào game khi bấm Áp dụng."));
         random.Click += (_, _) => RandomAbilities(player, draft, settings);
-        var setup = new Button { Content = "Thiết lập…" };
+        var setup = new Button { Content = Loc.T("Settings…", "Thiết lập…") };
         setup.Click += async (_, _) =>
         {
             if (await EditGeneratorAsync(player, settings) is not { } chosen) return;
             settings = chosen; generatorSettings[player.Address] = chosen; summary.Text = GeneratorSummary(chosen);
         };
-        var legend = new Button { Content = "Giống huyền thoại…", IsEnabled = canWrite };
-        ToolTip.SetTip(legend, "Chép thuộc tính, vị trí, tính cách và CA/PA của một huyền thoại. Không đổi chiều cao, ngoại hình hay traits.");
+        var legend = new Button { Content = Loc.T("Like a legend…", "Giống huyền thoại…"), IsEnabled = canWrite };
+        ToolTip.SetTip(legend, Loc.T("Copies a legend's attributes, positions, personality, CA/PA and preferred moves. Height and appearance stay the same.", "Chép chỉ số, vị trí, tính cách, CA/PA và thói quen thi đấu của một huyền thoại. Chiều cao và ngoại hình giữ nguyên."));
         legend.Click += async (_, _) => await PickLegendAsync(player, draft);
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto"), ColumnSpacing = 10 };
-        var title = new TextBlock { Text = "Tạo chỉ số", FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = Loc.T("Generate", "Tạo chỉ số"), FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(title);
         Grid.SetColumn(summary, 1); row.Children.Add(summary);
         Grid.SetColumn(setup, 2); row.Children.Add(setup);
@@ -54,10 +54,10 @@ public sealed partial class MainWindow
         var body = new StackPanel { Spacing = 6, Children = { row } };
         if (draft.Legend is { } pending)
         {
-            var clear = new Button { Content = "Bỏ huyền thoại", Padding = new Thickness(8, 2) };
+            var clear = new Button { Content = Loc.T("Drop legend", "Bỏ huyền thoại"), Padding = new Thickness(8, 2) };
             clear.Click += (_, _) => StageLegend(player, draft, null);
             body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = {
-                new TextBlock { Text = $"Đang theo huyền thoại: {pending.Name} (CA {pending.CurrentAbility} / PA {pending.PotentialAbility})", FontSize = 12.5, Foreground = UiKit.Brush("#C084FC"), VerticalAlignment = VerticalAlignment.Center }, clear } });
+                new TextBlock { Text = Loc.T($"Following legend: {pending.Name} (CA {pending.CurrentAbility} / PA {pending.PotentialAbility})", $"Đang theo huyền thoại: {pending.Name} (CA {pending.CurrentAbility} / PA {pending.PotentialAbility})"), FontSize = 12.5, Foreground = UiKit.Brush("#C084FC"), VerticalAlignment = VerticalAlignment.Center }, clear } });
         }
         return new Border { Background = UiKit.SurfaceAlt, BorderBrush = UiKit.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10), Child = body };
     }
@@ -72,7 +72,7 @@ public sealed partial class MainWindow
             var plan = WonderkidGenerator.Generate(snapshot, role, s.Position, new(s.MinCa, s.MaxCa), s.Pa, Random.Shared.Next(), s.Style, draft.Original);
             draft.StageWonderkid(plan, s.Traits ? player.PreferredMoveBits : null);
             MarkSection(player, "Information", true); pendingSection = "Attributes"; RenderEditor();
-            status.Text = $"Phương án mới: CA {plan.CurrentAbility} · PA {plan.PotentialAbility} · RCA {plan.RecommendedAbility}. Bấm Random để đổi, Áp dụng để ghi.";
+            status.Text = Loc.T($"New set: CA {plan.CurrentAbility} · PA {plan.PotentialAbility} · RCA {plan.RecommendedAbility}. Press Random for another, Apply to write.", $"Bộ mới: CA {plan.CurrentAbility} · PA {plan.PotentialAbility} · RCA {plan.RecommendedAbility}. Bấm Random để đổi, Áp dụng để ghi.");
         }
         catch (Exception ex) { status.Text = UserMessage.For(ex); }
     }
@@ -84,7 +84,7 @@ public sealed partial class MainWindow
         {
             draft.SetLegend(legend);
             MarkSection(player, "Information", draft.Count > 0); pendingSection = "Attributes"; RenderEditor();
-            status.Text = legend is null ? "Đã bỏ huyền thoại khỏi bản nháp." : $"Đã chọn {legend.Name}. Bấm Áp dụng để ghi.";
+            status.Text = legend is null ? Loc.T("Legend removed from the draft.", "Đã bỏ huyền thoại khỏi bản nháp.") : Loc.T($"Picked {legend.Name}. Press Apply to write.", $"Đã chọn {legend.Name}. Bấm Áp dụng để ghi.");
         }
         catch (Exception ex) { status.Text = UserMessage.For(ex); }
     }
@@ -94,11 +94,11 @@ public sealed partial class MainWindow
         var presets = PlayerLegends.All;
         var groups = presets.Select(p => p.Group).Distinct().ToArray();
         var labels = new[] { Loc.S("All position groups") }.Concat(groups.Select(Loc.S)).ToArray();
-        var preset = await PickerDialog.ShowGrouped<PlayerLegend>(this, "Giống huyền thoại", labels, (query, group) =>
+        var preset = await PickerDialog.ShowGrouped<PlayerLegend>(this, Loc.T("Like a legend", "Giống huyền thoại"), labels, (query, group) =>
             presets.Where(p => group == 0 || p.Group == groups[group - 1])
                 .Select(p => (Preset: p, Score: PickerSearch.Score(query, p.Name, id: p.Id)))
                 .Where(p => p.Score >= 0).OrderByDescending(p => p.Score).ThenBy(p => p.Preset.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(p => (LegendLabel(p.Preset), p.Preset)).ToArray(), "Tìm huyền thoại…", "Chọn");
+                .Select(p => (LegendLabel(p.Preset), p.Preset)).ToArray(), Loc.T("Search legends…", "Tìm huyền thoại…"), Loc.T("Choose", "Chọn"));
         if (preset is not null)
         {
             StageLegend(player, draft, preset);
@@ -115,7 +115,7 @@ public sealed partial class MainWindow
         role.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<RoleDefinition>((r, _) => new TextBlock { Text = r is null ? "" : $"{WonderkidRoleGuide.Name(r)} · {r.Code}" });
         var style = new ComboBox { ItemsSource = Enum.GetValues<TacticalStyle>(), SelectedItem = current.Style, MinWidth = 260 };
         ScreenLayout.ScoutPicker(position); ScreenLayout.ScoutPicker(style);
-        var traits = new CheckBox { Content = "Phối traits theo vai trò", IsChecked = current.Traits };
+        var traits = new CheckBox { Content = Loc.T("Add role-based preferred moves", "Thêm thói quen hợp vai trò"), IsChecked = current.Traits };
         void Roles(string? keep)
         {
             var list = TacticalScout.RolesFor((PlayerPosition)position.SelectedItem!).ToArray();
@@ -132,14 +132,14 @@ public sealed partial class MainWindow
             Grid.SetRow(text, r); Grid.SetRow(value, r); Grid.SetColumn(value, 1); value.HorizontalAlignment = HorizontalAlignment.Left;
             form.Children.Add(text); form.Children.Add(value);
         }
-        Row("CA từ – đến", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { minCa, new TextBlock { Text = "–", VerticalAlignment = VerticalAlignment.Center }, maxCa } });
+        Row(Loc.T("CA from – to", "CA từ – đến"), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { minCa, new TextBlock { Text = "–", VerticalAlignment = VerticalAlignment.Center }, maxCa } });
         Row("PA", pa);
-        Row("Vị trí", position); Row("Vai trò", role); Row("Phong cách", style); Row("", traits);
-        var ok = new Button { Content = "Lưu thiết lập", Classes = { "accent" } }; var cancel = new Button { Content = "Hủy" };
-        var reset = new Button { Content = "Mặc định" };
-        var dialog = new Window { Title = "Thiết lập tạo chỉ số", Width = 480, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = UiKit.Brush("#141020"),
+        Row(Loc.T("Position", "Vị trí"), position); Row(Loc.T("Role", "Vai trò"), role); Row(Loc.T("Style", "Lối đá"), style); Row("", traits);
+        var ok = new Button { Content = Loc.T("Save settings", "Lưu thiết lập"), Classes = { "accent" } }; var cancel = new Button { Content = Loc.T("Cancel", "Hủy") };
+        var reset = new Button { Content = Loc.T("Default", "Mặc định") };
+        var dialog = new Window { Title = Loc.T("Generator settings", "Thiết lập tạo chỉ số"), Width = 480, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = UiKit.Brush("#141020"),
             Content = new StackPanel { Margin = new Thickness(18), Spacing = 14, Children = { form, error,
-                new TextBlock { Text = "PA mặc định giữ nguyên PA hiện tại. CA tối đa không vượt PA.", FontSize = 12, Foreground = UiKit.TextMuted, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = Loc.T("By default PA stays as it is. Max CA can't go above PA.", "Mặc định giữ nguyên PA. CA tối đa không được cao hơn PA."), FontSize = 12, Foreground = UiKit.TextMuted, TextWrapping = TextWrapping.Wrap },
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { reset, cancel, ok } } } } };
         GeneratorSettings? result = null;
         reset.Click += (_, _) => { var d = DefaultGenerator(player); minCa.Value = d.MinCa; maxCa.Value = d.MaxCa; pa.Value = d.Pa; position.SelectedItem = d.Position; Roles(d.RoleCode); style.SelectedItem = d.Style; traits.IsChecked = d.Traits; };
@@ -147,7 +147,7 @@ public sealed partial class MainWindow
         ok.Click += (_, _) =>
         {
             int lo = (int)(minCa.Value ?? 0), hi = (int)(maxCa.Value ?? 0), p = (int)(pa.Value ?? 0);
-            string? problem = lo > hi ? "CA từ phải nhỏ hơn hoặc bằng CA đến." : hi > p ? "CA đến không được vượt PA." : role.SelectedItem is null ? "Chọn vai trò." : null;
+            string? problem = lo > hi ? Loc.T("\"CA from\" must be less than or equal to \"CA to\".", "CA \"từ\" phải nhỏ hơn hoặc bằng CA \"đến\".") : hi > p ? Loc.T("\"CA to\" can't be above PA.", "CA \"đến\" không được cao hơn PA.") : role.SelectedItem is null ? Loc.T("Choose a role.", "Chọn vai trò.") : null;
             if (problem is not null) { error.Text = problem; error.IsVisible = true; return; }
             result = new(lo, hi, p, (PlayerPosition)position.SelectedItem!, ((RoleDefinition)role.SelectedItem!).Code, (TacticalStyle)style.SelectedItem!, traits.IsChecked == true);
             dialog.Close();
