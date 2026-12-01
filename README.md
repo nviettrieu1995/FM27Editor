@@ -12,6 +12,14 @@ Screens below are from a live save (read-only), captured by the app's own tests.
 
 Also: redesigned player overview and attributes, ability generator with legend presets (1950 onward), smarter search shortcuts (`st u21 ca>150`), first-run tour, and per-trait advice.
 
+### Gallery
+
+| | |
+|---|---|
+| <img src="docs/images/screenshots/player-list.png" width="400"><br>Compact menu and player list | <img src="docs/images/screenshots/player-overview.png" width="400"><br>Player overview |
+| <img src="docs/images/screenshots/attributes.png" width="400"><br>Attributes + ability generator | <img src="docs/images/screenshots/traits.png" width="400"><br>Preferred moves with fit % and suggestions |
+| <img src="docs/images/screenshots/development.png" width="400"><br>Development forecast per role | <img src="docs/images/screenshots/scout-report.png" width="400"><br>Scout report |
+
 <p align="center"><img src="docs/images/icon.png" alt="Football Manager 27 Editor" width="160"></p>
 
 # Football Manager 27 Editor

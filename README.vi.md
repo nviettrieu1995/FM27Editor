@@ -12,6 +12,14 @@
 
 Ngoài ra: giao diện tổng quan và thuộc tính mới, tạo chỉ số kèm mẫu huyền thoại (từ 1950), tìm kiếm thông minh (`st u21 ca>150`), hướng dẫn lần đầu và gợi ý từng trait.
 
+### Thư viện ảnh
+
+| | |
+|---|---|
+| <img src="docs/images/screenshots/player-list.png" width="400"><br>Menu gọn và danh sách cầu thủ | <img src="docs/images/screenshots/player-overview.png" width="400"><br>Tổng quan cầu thủ |
+| <img src="docs/images/screenshots/attributes.png" width="400"><br>Thuộc tính + tạo chỉ số | <img src="docs/images/screenshots/traits.png" width="400"><br>Thói quen thi đấu, % phù hợp và gợi ý |
+| <img src="docs/images/screenshots/development.png" width="400"><br>Dự báo phát triển theo vai trò | <img src="docs/images/screenshots/scout-report.png" width="400"><br>Báo cáo tuyển trạch |
+
 <p align="center"><img src="docs/images/icon.png" alt="Football Manager 27 Editor" width="160"></p>
 
 # Football Manager 27 Editor
