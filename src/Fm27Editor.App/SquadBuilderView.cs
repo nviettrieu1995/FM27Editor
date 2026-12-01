@@ -262,7 +262,8 @@ public sealed partial class MainWindow
                     PlayerPosition.AttackingMidLeft => "LW", PlayerPosition.AttackingMidRight => "RW", PlayerPosition.AttackingMidCentral => "AM", _ => "ST",
                 };
                 // Token hierarchy: face, then the name (primary), then role and grade (secondary).
-                var token = new StackPanel { Spacing = 1, HorizontalAlignment = HorizontalAlignment.Center };
+                var token = new StackPanel { Spacing = 1, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                Border? scoreBadge = null; string? tip = null;
                 TextBlock Line(string text, double size, bool strong, Avalonia.Media.IBrush brush) => new()
                 {
                     Text = text, FontSize = size, FontWeight = strong ? Avalonia.Media.FontWeight.SemiBold : Avalonia.Media.FontWeight.Normal, Foreground = brush,
@@ -281,7 +282,24 @@ public sealed partial class MainWindow
                     avatar.Children.Add(new Border { CornerRadius = new CornerRadius(17), ClipToBounds = true, Child = face });
                     token.Children.Add(avatar);
                     token.Children.Add(Line(name, 12.5, true, UiKit.TextPrimary));
-                    token.Children.Add(Line($"{picked.Role.Code} · {rating.Grade} {rating.Score:0}", 10.5, false, UiKit.TextMuted));
+                    // Second line: role and duty in words ("W · Tấn công"); the fit score sits in a coloured badge on the corner.
+                    string code = picked.Role.Code;
+                    int paren = code.IndexOf(" (", StringComparison.Ordinal);
+                    string roleShort = paren > 0 ? code[..paren] : code;
+                    string duty = paren > 0 ? code[(paren + 2)..].TrimEnd(')') switch
+                    {
+                        "A" => Loc.T("Attack", "Tấn công"), "S" => Loc.T("Support", "Hỗ trợ"), "D" => Loc.T("Defend", "Phòng ngự"), var other => other,
+                    } : "";
+                    token.Children.Add(Line(duty.Length > 0 ? $"{roleShort} · {duty}" : roleShort, 10.5, false, UiKit.TextSecondary));
+                    string tone = rating.Score >= 80 ? "#22C55E" : rating.Score >= 70 ? "#84CC16" : rating.Score >= 60 ? "#EAB308" : "#F97316";
+                    scoreBadge = new Border
+                    {
+                        CornerRadius = new CornerRadius(6), Background = UiKit.Brush(tone), Padding = new Thickness(5, 1), Margin = new Thickness(0, 2, 2, 0),
+                        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                        Child = new TextBlock { Text = $"{rating.Score:0}", FontSize = 11, FontWeight = Avalonia.Media.FontWeight.Bold, Foreground = UiKit.Brush("#0B1220") },
+                    };
+                    tip = Loc.T($"{picked.Player.DisplayName}\n{WonderkidRoleGuide.Name(picked.Role)} ({code})\nRole fit: {rating.Score:0}/100 · grade {rating.Grade}",
+                                $"{picked.Player.DisplayName}\n{WonderkidRoleGuide.Name(picked.Role)} ({code})\nĐộ hợp vai trò: {rating.Score:0}/100 · hạng {rating.Grade}");
                 }
                 else
                 {
@@ -293,8 +311,11 @@ public sealed partial class MainWindow
                 double slotWidth = Math.Min(96, nearest * fieldWidth - 8);
                 bool filled = assignments.ContainsKey(slot.Id);
                 double slotHeight = filled ? 76 : 50;
-                var button = new Button { Content = token, Width = slotWidth, Height = slotHeight, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0), Padding = new Thickness(3), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(active?.Id == slot.Id ? 2 : 1), BorderBrush = UiKit.Brush(active?.Id == slot.Id ? "#BB7EFF" : "#4A5865"), Background = active?.Id == slot.Id ? ConceptUi.Active : ConceptUi.Surface("#26313C", "#14212A") };
-                ToolTip.SetTip(button, assignments.TryGetValue(slot.Id, out var full) ? full.Player.DisplayName : slot.Position.ToString());
+                var tokenHost = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+                tokenHost.Children.Add(token);
+                if (scoreBadge is not null) tokenHost.Children.Add(scoreBadge);
+                var button = new Button { Content = tokenHost, Width = slotWidth, Height = slotHeight, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, Margin = new Thickness(0), Padding = new Thickness(2), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(active?.Id == slot.Id ? 2 : 1), BorderBrush = UiKit.Brush(active?.Id == slot.Id ? "#BB7EFF" : "#4A5865"), Background = active?.Id == slot.Id ? ConceptUi.Active : ConceptUi.Surface("#26313C", "#14212A") };
+                ToolTip.SetTip(button, tip ?? slot.Position.ToString());
                 Canvas.SetLeft(button, Math.Clamp(slot.X * fieldWidth - slotWidth / 2, 2, fieldWidth - slotWidth - 2));
                 Canvas.SetTop(button, Math.Clamp(slot.Y * fieldHeight - slotHeight / 2, 2, fieldHeight - slotHeight - 2));
                 button.Click += (_, _) =>
