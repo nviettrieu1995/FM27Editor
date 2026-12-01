@@ -37,6 +37,7 @@ public sealed partial class MainWindow
     Control RoleScoresPanel(PlayerDraft draft)
     {
         var root = new StackPanel { Spacing = 8 };
+        root.Children.Add(ScreenLayout.Heading("Đánh giá vai trò", "Chọn vị trí để xem điểm theo từng pha bóng và bộ thuộc tính được dùng để đánh giá."));
         var source = new TextBlock { Foreground = UiKit.TextMuted, TextWrapping = TextWrapping.Wrap };
         var content = new ContentControl();
         var import = new Button { Content = Loc.S("Choose role catalog…") };
@@ -141,8 +142,7 @@ public sealed partial class MainWindow
                 if (grid.SelectedItem is PhaseRoleRow selectedRole)
                     detail.Content = BuildRoleAttributes(selectedRole.Role, attributes, scale);
             };
-            var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 10, Children = { grid, detail } };
-            Grid.SetColumn(detail, 1);
+            var layout = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 320, Children = { grid, detail } };
             return layout;
         }
         return UiKit.OptionTabs([("In Possession", Table(PossessionPhase.InPossession)), ("Out of Possession", Table(PossessionPhase.OutOfPossession))]);

@@ -9,6 +9,7 @@ internal static class Program
     {
         // The app always runs as the normal user; the privileged helper is installed on first connect by
         // MacElevation.EnsureHelperInstalled (see Backend.ConnectAsync).
+        MainWindow.OnboardingAutoStart = true;
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

@@ -22,8 +22,8 @@ static class PitchSurface
 
     public static Canvas Create(double width, double height)
     {
-        var pitch = new Canvas { Width = width, Height = height, Background = Brush("#0F382F"), ClipToBounds = true };
-        var lines = Brush("#4F7E72");
+        var pitch = new Canvas { Width = width, Height = height, Background = Brush("#073817"), ClipToBounds = true };
+        var lines = Brush("#259747");
         void Rectangle(double x, double y, double w, double h)
         {
             var shape = new Rectangle { Width = w, Height = h, Stroke = lines, StrokeThickness = 1.5, IsHitTestVisible = false };

@@ -30,8 +30,8 @@ internal static class ToolGrid
             GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
             HorizontalGridLinesBrush = Brush("#1D2130"),
             RowHeight = 28,
-            Background = Brush("#11131C"),
-            BorderBrush = Brush("#252A3D"),
+            Background = UiKit.SurfaceInput,
+            BorderBrush = UiKit.BorderSubtle,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(4),
         };
@@ -73,7 +73,7 @@ internal static class ToolGrid
         return tb;
     }
 
-    public const double ToolsWidth = 166.0;
+    public const double ToolsWidth = 240.0;
 
     /// <summary>Standard side-panel action button with crisp height, no text wrap, ellipsis, and tooltip.</summary>
     public static Button ToolButton(string text, Action onClick, string? tooltip = null, bool enabled = true)
@@ -112,8 +112,11 @@ internal static class ToolGrid
         return g;
     }
 
+    /// <summary>Marks section headers so a wide page can split the tool list into one card per section.</summary>
+    public const string SectionTag = "tool-section";
     public static TextBlock ToolSectionHeader(string text, bool first = false) => new()
     {
+        Tag = SectionTag,
         Text = Loc.S(text),
         FontSize = 10.5,
         FontWeight = FontWeight.Bold,

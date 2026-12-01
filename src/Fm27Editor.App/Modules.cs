@@ -280,9 +280,13 @@ public sealed class PlayersModule : IEditorModule
     {
         var p = (PlayerRecord)row;
         string trimmed = query.Trim();
-        return ContainsText(p.DisplayName, trimmed)
-            || ContainsText(p.FullName ?? "", trimmed)
-            || (trimmed.Length > 0 && p.Id?.ToString(CultureInfo.InvariantCulture).Contains(trimmed, StringComparison.Ordinal) == true);
+        if (ContainsText(p.DisplayName, trimmed) || ContainsText(p.FullName ?? "", trimmed)
+            || (trimmed.Length > 0 && p.Id?.ToString(CultureInfo.InvariantCulture).Contains(trimmed, StringComparison.Ordinal) == true))
+            return true;
+        // Otherwise every word must appear in the name, club or nationality ("arsenal england", "haaland city").
+        var words = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length > 0 && words.All(w => ContainsText(p.DisplayName, w) || ContainsText(p.FullName ?? "", w)
+            || ContainsText(p.ClubName, w) || ContainsText(p.NationalityName, w) || ContainsText(p.Nationality?.ShortName ?? "", w));
     }
 
     /// <summary>

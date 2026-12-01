@@ -561,6 +561,7 @@ public sealed partial class MainWindow : IClubPanels
 
         var crestImg = graphics.Image("club", club.Id, 72);
         clubScreen.Header.Content = UiKit.EntityBanner(club.Name ?? club.DisplayName, badges, null, crestImg);
+        clubEditorPanel.Children.Add(ScreenLayout.Heading(ClubFieldInfo.SectionTitle(selectedClubSection)));
 
         if (HookClubSquadsView(club, orderedTeams, activeTeam, teamAddr)) return;
 

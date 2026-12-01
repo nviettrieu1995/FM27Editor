@@ -2,6 +2,13 @@
 
 Guidance for anyone (human or automated) changing this repository. Code, identifiers and commit messages are in English.
 
+## Current owner direction — 1 December 2026
+
+- Resume this existing GPL fork and retain its prior custom work. The owner has explicitly rejected continuing the separate independent ShinScout rewrite; its no-import constraint is superseded for this licensed fork. Preserve upstream copyright, GPL notices and attribution.
+- Product target: FM27Editor-Shinryo. Keep the existing readers, guarded writers, offsets and complete tools; reshape desktop UI/UX against the owner's 13 latest reference designs, plus the earlier directory/Squad Builder references. Those explicit designs take precedence over generic visual-style rules below. Touch UI is deferred.
+- Work in the background. No foreground test windows, mouse automation, original-app/shortcut replacement or automatic game writes. Use FM27_EDITOR_HEADLESS_TESTS=1 for Windows UI QA; do not claim this verifies native-window behavior.
+- Preserve the current dirty working tree and custom features. No commits or pushes unless requested. Keep a recoverable local snapshot before resuming edits.
+
 ## 1. What this is
 
 A live editor for **Football Manager 27**, for offline single-player saves. It attaches to the running game (`fm.exe` on Windows,

@@ -272,7 +272,7 @@ public class Arm64PresetTests
             () => new GoldenGenerationHook(memory, null, profile, Module, ModuleSize).FindSite());
         Assert.Contains("not found", error.Message);
 
-        Encoding.ASCII.GetBytes("FM27GLD3").CopyTo(block, magicOffset);       // this hook's own block
+        Encoding.ASCII.GetBytes("FM27GLD4").CopyTo(block, magicOffset);       // current revision's own block
         Assert.Equal(Site, new GoldenGenerationHook(memory, null, profile, Module, ModuleSize).FindSite());
     }
 
@@ -421,7 +421,7 @@ public class Arm64PresetTests
         var stolen = Words(GoldenPaLoad, GoldenCmp);
         var block = GoldenGenerationHook.BuildBlock(Cave, Site, stolen, profile);
 
-        Assert.Equal("FM27GLD3", Encoding.ASCII.GetString(block, 0, 8));
+        Assert.Equal("FM27GLD4", Encoding.ASCII.GetString(block, 0, 8));
         Assert.Equal(stolen, block.AsSpan(OriginalOffset, 8).ToArray());
 
         var words = Routine(block, stolen, GoldenCodeBase);

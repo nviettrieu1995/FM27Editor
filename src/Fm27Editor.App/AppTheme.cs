@@ -48,7 +48,7 @@ public static class AppTheme
     }
 
     /// <summary>What a dark-theme colour looks like in <paramref name="mode"/>.</summary>
-    public static Color Resolve(Color dark, ThemeMode mode) => mode == ThemeMode.Dark ? dark : LightPalette.Map(dark);
+    public static Color Resolve(Color dark, ThemeMode mode) => mode == ThemeMode.Dark ? DarkPalette.Map(dark) : LightPalette.Map(dark);
 
     public static void Toggle() => Set(Mode == ThemeMode.Dark ? ThemeMode.Light : ThemeMode.Dark);
 
@@ -69,6 +69,30 @@ public static class AppTheme
     }
 }
 
+/// <summary>Owner's navy/blue interface tokens. Unlisted data/status colours are retained.</summary>
+public static class DarkPalette
+{
+    static readonly Dictionary<string,string> Table=new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["#0D0A18"]="#031522",["#0C0E14"]="#031522",["#0E1018"]="#031522",["#141722"]="#031522",
+        ["#171222"]="#061C2A",["#131620"]="#061C2A",["#110D1B"]="#061C2A",["#0E1119"]="#061C2A",["#181C29"]="#061C2A",
+        ["#110C1E"]="#051927",["#10131C"]="#051927",["#161A26"]="#092333",["#1B1528"]="#092333",["#191D2B"]="#092333",
+        ["#251B36"]="#071C2B",["#181C28"]="#071C2B",["#171B28"]="#071C2B",["#11131C"]="#071C2B",["#11141E"]="#071C2B",
+        ["#21172F"]="#071C2B",["#120E1E"]="#041724",["#170E29"]="#041724",["#250D3B"]="#071C2B",["#1D152B"]="#071C2B",
+        ["#2C1D3E"]="#0A2D49",["#1D162B"]="#071C2B",["#BB7EFF"]="#65B4FF",
+        ["#332643"]="#21506A",["#4A365F"]="#35617A",["#222738"]="#21506A",["#2D344B"]="#35617A",["#1E2333"]="#163D54",
+        ["#8F00FF"]="#0866FF",["#7C3AED"]="#0866FF",["#8B5CF6"]="#2B7EFF",["#6D28D9"]="#0054D8",["#9F3FFF"]="#3798FF",
+        ["#A229FF"]="#0866FF",["#6900EF"]="#0054D8",["#A78BFA"]="#65B4FF",["#321653"]="#073467",
+        ["#241B42"]="#0A2842",["#231B42"]="#0A2842",["#261B47"]="#0A2842",["#221A3A"]="#0A2842",["#201B38"]="#0A2842",
+        ["#2B2150"]="#123858",["#2E2452"]="#123858",["#94A3B8"]="#A7BDCE",
+    };
+    public static Color Map(Color color)
+    {
+        if(!Table.TryGetValue($"#{color.R:X2}{color.G:X2}{color.B:X2}",out var hex))return color;
+        var mapped=Color.Parse(hex);return Color.FromArgb(color.A,mapped.R,mapped.G,mapped.B);
+    }
+}
+
 /// <summary>
 /// The light palette: white surfaces on a pale blue-grey page, dark blue-grey text, one blue accent. The colours that carry a
 /// role (page, surface, border, text, accent, status) are listed; any other dark colour is turned into its light counterpart
@@ -79,6 +103,10 @@ public static class LightPalette
     static readonly Dictionary<string, string> Table = new(StringComparer.OrdinalIgnoreCase)
     {
         // Pages and surfaces
+        ["#0D0A18"] = "#EEF2F8", ["#171222"] = "#FFFFFF", ["#110C1E"] = "#F7F9FC",
+        ["#251B36"] = "#E6ECF5", ["#1B1528"] = "#F3F6FB", ["#110D1B"] = "#FFFFFF",
+        ["#332643"] = "#CCD5E5", ["#4A365F"] = "#AFBDD4", ["#8F00FF"] = "#2563EB",
+        ["#321653"] = "#DBEAFE", ["#9F3FFF"] = "#3B82F6",
         ["#0C0E14"] = "#EEF2F8", ["#131620"] = "#FFFFFF", ["#10131C"] = "#F7F9FC", ["#181C28"] = "#E6ECF5", ["#161A26"] = "#F3F6FB",
         ["#0E1119"] = "#FFFFFF", ["#191D2B"] = "#F1F5FA", ["#22283B"] = "#E2E8F3", ["#141722"] = "#EEF1F6", ["#171B28"] = "#E9EEF6",
         ["#181C29"] = "#FFFFFF", ["#11131C"] = "#F4F7FB", ["#0E1018"] = "#F4F6FA", ["#11141E"] = "#F4F7FB",

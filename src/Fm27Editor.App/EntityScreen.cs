@@ -94,6 +94,8 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
     readonly string plural;
     readonly Grid viewRoot = new() { IsVisible = false };
     readonly TextBox search = new();
+    readonly TextBlock resultCount = new() { FontSize = 12, Foreground = UiKit.TextMuted, VerticalAlignment = VerticalAlignment.Center };
+    readonly ContentControl emptyList = new() { IsHitTestVisible = false, Margin = new Thickness(20, 110, 20, 0), VerticalAlignment = VerticalAlignment.Top };
     protected readonly DataGrid ListGrid = new()
     {
         IsReadOnly = true, AutoGenerateColumns = false, CanUserResizeColumns = true, CanUserSortColumns = true,
@@ -205,15 +207,22 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
         ToolGrid.EnableRangeSelect(ListGrid);
 
         var left = new DockPanel { Background = UiKit.Brush("#11131C") };
+        var searchContent = new StackPanel { Spacing = 8 };
+        var heading = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(resultCount, Dock.Right); heading.Children.Add(resultCount);
+        heading.Children.Add(ScreenLayout.Heading(nav.Title)); searchContent.Children.Add(heading);
+        searchContent.Children.Add(BuildSearchHeader(search));
         var searchBar = new Border
         {
             Background = UiKit.Surface, BorderBrush = UiKit.BorderSubtle, BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(10, 7), Child = BuildSearchHeader(search),
+            Padding = new Thickness(14, 12), Child = searchContent,
         };
         DockPanel.SetDock(searchBar, Dock.Top);
         left.Children.Add(searchBar);
         left.Children.Add(ListGrid);
         viewRoot.Children.Add(left);
+        viewRoot.Children.Add(emptyList);
+        emptyList.Content = ScreenLayout.Empty("Chưa có dữ liệu", "Bấm Tải dữ liệu Game để bắt đầu.");
 
         var scroll = new ScrollViewer
         {
@@ -263,6 +272,9 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
         Selected = null;
         SaveButton = null;
         ListGrid.ItemsSource = null;
+        resultCount.Text = "0 / 0";
+        emptyList.IsVisible = true;
+        emptyList.Content = ScreenLayout.Empty("Chưa có dữ liệu", "Bấm Tải dữ liệu Game để bắt đầu.");
         HeaderHost.Content = null;
         RailHost.Content = null;
         Editor.Children.Clear();
@@ -300,6 +312,7 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
         loadError = null;
         try
         {
+            if (Rows.Count == 0) { emptyList.IsVisible = true; emptyList.Content = ScreenLayout.Empty("Đang đọc dữ liệu", Loc.F("Loading {0}...", Loc.S(plural))); }
             if (reportStatus) Host.SetStatus(Loc.F("Loading {0}...", Loc.S(plural)));
             BeforeLoad();
             var loaded = await Task.Run(() => LoadRows(session, data));
@@ -313,7 +326,11 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
         }
         catch (Exception ex)
         {
-            if (current == loadGeneration) { hasLoaded = false; loadError = ex; }
+            if (current == loadGeneration)
+            {
+                hasLoaded = false; loadError = ex;
+                if (Rows.Count == 0) { emptyList.IsVisible = true; emptyList.Content = ScreenLayout.Empty("Không đọc được danh sách", UserMessage.For(ex)); }
+            }
             throw;
         }
     }
@@ -340,6 +357,11 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
     void ShowFiltered(IReadOnlyList<TRow> filtered, TRecord? keep, bool reportStatus)
     {
         ListGrid.ItemsSource = filtered;
+        resultCount.Text = $"{filtered.Count:N0} / {Rows.Count:N0}";
+        emptyList.IsVisible = filtered.Count == 0;
+        emptyList.Content = Rows.Count > 0
+            ? ScreenLayout.Empty("Không có kết quả", "Thử tên khác hoặc xóa bộ lọc đang áp dụng.")
+            : ScreenLayout.Empty("Chưa có dữ liệu", "Tải dữ liệu Game hoặc chọn lại mục này để đọc danh sách.");
         if (keep is not null)
         {
             ulong kept = AddressOf(keep);
@@ -560,15 +582,7 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
     }
 
     /// <summary>Two cards side by side.</summary>
-    protected static Grid TwoColumns(Control left, Control right)
-    {
-        var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 12 };
-        Avalonia.Controls.Grid.SetColumn(left, 0);
-        Avalonia.Controls.Grid.SetColumn(right, 1);
-        columns.Children.Add(left);
-        columns.Children.Add(right);
-        return columns;
-    }
+    protected static Control TwoColumns(Control left, Control right) => ScreenLayout.Cards([left, right]);
 
     /// <summary>A right-aligned box bound to one field of a dictionary draft; typing the original value again removes the edit.</summary>
     protected static TextBox FieldBox<TField>(Dictionary<TField, string> draft, TField field, string original, double width, Action changed) where TField : notnull

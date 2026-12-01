@@ -555,15 +555,7 @@ internal sealed class CompetitionScreen(IScreenHost host)
         Editor.Children.Add(SectionHost.Build("competition", sections, chosen, key => sectionKey = key, RailHost, Host.Window));
     }
 
-    static Grid TwoColumnsWide(Control left, Control right)
-    {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
-        Grid.SetColumn(left, 0);
-        Grid.SetColumn(right, 2);
-        grid.Children.Add(left);
-        grid.Children.Add(right);
-        return grid;
-    }
+    static Control TwoColumnsWide(Control left, Control right) => ScreenLayout.Cards([left, right]);
 
     Control StandingsTable(IReadOnlyList<CompetitionStanding> standings, (CompetitionStanding Row, CompetitionStandingField Kind, TextBox Box)[] fields, CompetitionStandingField[] columns)
     {

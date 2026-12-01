@@ -105,6 +105,13 @@ static class SectionHost
 
     /// <summary>Key of the section currently open in the rail, or null when that entity's rail is not built.</summary>
     public static string? Selected(string entity) => Rails.TryGetValue(entity, out var rail) ? (rail.List.SelectedItem as Entry)?.Section.Key : null;
+    public static Control? Navigate(string entity, string key)
+    {
+        if (!Rails.TryGetValue(entity, out var rail)) return null;
+        var entry = rail.Items.FirstOrDefault(e => e.Section.Key == key);
+        if (entry is null) return null;
+        rail.List.SelectedItem = entry; return entry.Section.Body;
+    }
 
     /// <summary>Stars every section in that rail whose key is in <paramref name="keys"/> (FMRTE marks each child tab that holds unsaved edits).</summary>
     public static void MarkDirty(string entity, IReadOnlyCollection<string> keys)
@@ -139,7 +146,8 @@ static class SectionHost
         WatchedKeys.Remove(entity);
 
         var byKey = sections.ToDictionary(s => s.Key, StringComparer.Ordinal);
-        var order = UiOrderStore.Order(entity, [.. sections.Select(s => s.Key)]);
+        string orderKey = entity == "player" ? "player-workspace-v4" : entity;
+        var order = UiOrderStore.Order(orderKey, [.. sections.Select(s => s.Key)]);
         var items = order.Select(k => new Entry(byKey[k])).ToList();
 
         var content = new ContentControl
@@ -151,18 +159,27 @@ static class SectionHost
         };
 
         var list = CreateRailListBox(stretchVertically: entity != "player");
+        var sectionTitle = new TextBlock { FontSize = 19, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, Margin = new Thickness(10, 2, 0, 14), TextWrapping = TextWrapping.Wrap };
+        Control pageFrame = entity == "player" ? content : new StackPanel { Children = { sectionTitle, content } };
+        if (entity == "player") list.Styles.Add(new Style(x => x.OfType<ListBoxItem>())
+        { Setters = { new Setter(TemplatedControl.PaddingProperty, new Thickness(10, 9)) } });
+        var mountedPlayerPages = entity == "player" ? new Grid() : null;
+        if (mountedPlayerPages is not null) content.Content = mountedPlayerPages;
         list.ItemTemplate = new FuncDataTemplate<Entry>((entry, _) =>
         {
             var label = new TextBlock
             {
                 FontSize = 12.5,
-                TextWrapping = TextWrapping.NoWrap,
-                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = entity == "player" ? TextWrapping.Wrap : TextWrapping.NoWrap,
+                TextTrimming = entity == "player" ? TextTrimming.None : TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             label.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(nameof(Entry.Label)));
             label.Bind(ToolTip.TipProperty, new Avalonia.Data.Binding(nameof(Entry.Label)));
-            return label;
+            if (entity != "player") return label;
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), ColumnSpacing = 9 };
+            row.Children.Add(ConceptUi.Icon(entry?.Section.Key ?? "Information")); Grid.SetColumn(label, 1); row.Children.Add(label);
+            return row;
         }, false);
 
         void Select(int index)
@@ -174,7 +191,14 @@ static class SectionHost
         list.SelectionChanged += (_, _) =>
         {
             if (list.SelectedItem is not Entry entry) return;
-            content.Content = entry.Section.Body;
+            sectionTitle.Text = Loc.S(entry.Section.Title);
+            if (mountedPlayerPages is null) content.Content = entry.Section.Body;
+            else
+            {
+                foreach (var page in mountedPlayerPages.Children) page.IsVisible = false;
+                if (!mountedPlayerPages.Children.Contains(entry.Section.Body)) mountedPlayerPages.Children.Add(entry.Section.Body);
+                entry.Section.Body.IsVisible = true;
+            }
             Bodies.AddOrUpdate(entry.Section.Body, Tuple.Create(entity, entry.Section.Key));
             SelectedKey[entity] = entry.Section.Key;
             onSelected?.Invoke(entry.Section.Key);
@@ -237,14 +261,14 @@ static class SectionHost
             list.ItemsSource = items;
             Rails[entity] = (list, items, owner);
             list.SelectedItem = moved;
-            UiOrderStore.Save(entity, [.. items.Select(i => i.Section.Key)]);
+            UiOrderStore.Save(orderKey, [.. items.Select(i => i.Section.Key)]);
         });
 
         Apply(entity);
         if (railHost is not null)
         {
             railHost.Content = list;
-            return content;
+            return pageFrame;
         }
 
         var host = new Grid
@@ -256,9 +280,9 @@ static class SectionHost
             },
         };
         Grid.SetColumn(list, 0);
-        Grid.SetColumn(content, 1);
+        Grid.SetColumn(pageFrame, 1);
         host.Children.Add(list);
-        host.Children.Add(content);
+        host.Children.Add(pageFrame);
         return host;
     }
 
@@ -267,8 +291,8 @@ static class SectionHost
         var list = new ListBox
         {
             VerticalAlignment = stretchVertically ? VerticalAlignment.Stretch : VerticalAlignment.Top,
-            Background = UiKit.Brush("#10131D"),
-            BorderThickness = new Thickness(1),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
             BorderBrush = UiKit.BorderSubtle,
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(3),
@@ -308,7 +332,7 @@ static class SectionHost
         {
             Setters =
             {
-                new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, UiKit.Brush("#231B42")),
+                new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, ConceptUi.Active),
                 new Setter(Avalonia.Controls.Presenters.ContentPresenter.BorderBrushProperty, UiKit.Accent),
                 new Setter(Avalonia.Controls.Presenters.ContentPresenter.BorderThicknessProperty, new Thickness(2.5, 0, 0, 0)),
             }

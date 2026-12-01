@@ -18,17 +18,17 @@ static class UiKit
         e.Source is Avalonia.Visual v && (v is DataGridRow || Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<DataGridRow>(v) is not null
             || v is ListBoxItem || Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<ListBoxItem>(v) is not null);
 
-    public static readonly IBrush WindowBg = Brush("#0C0E14");
-    public static readonly IBrush Surface = Brush("#131620");
-    public static readonly IBrush SurfaceAlt = Brush("#10131C");
-    public static readonly IBrush SurfaceHeader = Brush("#181C28");
-    public static readonly IBrush SurfaceZebra = Brush("#161A26");
-    public static readonly IBrush SurfaceInput = Brush("#0E1119");
-    public static readonly IBrush BorderSubtle = Brush("#222738");
-    public static readonly IBrush BorderControl = Brush("#2D344B");
-    public static readonly IBrush Accent = Brush("#7C3AED");
-    public static readonly IBrush AccentSoft = Brush("#241B42");
-    public static readonly IBrush AccentBorder = Brush("#6D28D9");
+    public static readonly IBrush WindowBg = Brush("#0D0A18");
+    public static readonly IBrush Surface = Brush("#171222");
+    public static readonly IBrush SurfaceAlt = Brush("#110C1E");
+    public static readonly IBrush SurfaceHeader = Brush("#251B36");
+    public static readonly IBrush SurfaceZebra = Brush("#1B1528");
+    public static readonly IBrush SurfaceInput = Brush("#110D1B");
+    public static readonly IBrush BorderSubtle = Brush("#332643");
+    public static readonly IBrush BorderControl = Brush("#4A365F");
+    public static readonly IBrush Accent = Brush("#8F00FF");
+    public static readonly IBrush AccentSoft = Brush("#321653");
+    public static readonly IBrush AccentBorder = Brush("#9F3FFF");
     public static readonly IBrush TextPrimary = Brush("#F8FAFC");
     public static readonly IBrush TextSecondary = Brush("#CBD5E1");
     public static readonly IBrush TextMuted = Brush("#94A3B8");
@@ -179,7 +179,7 @@ static class UiKit
                 FontWeight = FontWeight.Bold,
                 Foreground = Brush("#E2E8F0"),
                 VerticalAlignment = VerticalAlignment.Center,
-                LetterSpacing = 0.3,
+                LetterSpacing = 0,
                 TextWrapping = TextWrapping.Wrap,
             };
             Loc.Bind(titleBlock, () => titleBlock.Text = Loc.S(title).ToUpperInvariant());
@@ -188,11 +188,11 @@ static class UiKit
 
         var header = new Border
         {
-            Background = SurfaceHeader,
+            Background = ConceptUi.Surface("#2C1D3E", "#1D162B"),
             BorderBrush = BorderSubtle,
             BorderThickness = new Thickness(0, 0, 0, 1),
-            MinHeight = 28,
-            Padding = new Thickness(10, 4),
+            MinHeight = 36,
+            Padding = new Thickness(12, 7),
             Child = headerDock,
         };
 
@@ -203,10 +203,10 @@ static class UiKit
 
         return new Border
         {
-            Background = Surface,
+            Background = ConceptUi.Surface(),
             BorderBrush = BorderSubtle,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = new CornerRadius(8),
             ClipToBounds = true,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Child = layout,
@@ -313,16 +313,13 @@ static class UiKit
             dock.Children.Add(rightCommands);
         }
 
-        var leftRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 16,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        var leftRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 16, VerticalAlignment = VerticalAlignment.Center };
+        var visuals = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        leftRow.Children.Add(visuals);
         foreach (var visual in leadingVisuals)
         {
             visual.VerticalAlignment = VerticalAlignment.Center;
-            leftRow.Children.Add(visual);
+            visuals.Children.Add(visual);
         }
 
         var textStack = new StackPanel
@@ -342,7 +339,7 @@ static class UiKit
         if (badgeRow is not null)
             textStack.Children.Add(badgeRow);
 
-        leftRow.Children.Add(textStack);
+        Grid.SetColumn(textStack, 1); leftRow.Children.Add(textStack);
         dock.Children.Add(leftRow);
 
         return new Border
@@ -370,7 +367,7 @@ static class UiKit
     {
         if (items.Count == 1)
         {
-            var single = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = gap };
+            var single = new Grid { ColumnDefinitions = new ColumnDefinitions("*"), MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
             Grid.SetColumn(items[0].Card, 0);
             single.Children.Add(items[0].Card);
             return single;
@@ -397,14 +394,10 @@ static class UiKit
 
         var grid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,*"),
-            ColumnSpacing = gap,
+            ColumnDefinitions = new ColumnDefinitions("*"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        Grid.SetColumn(left, 0);
-        Grid.SetColumn(right, 1);
-        grid.Children.Add(left);
-        grid.Children.Add(right);
+        grid.Children.Add(new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 310, Gap = gap, Children = { left, right } });
         return grid;
     }
 

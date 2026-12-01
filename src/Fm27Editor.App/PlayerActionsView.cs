@@ -13,94 +13,8 @@ public sealed partial class MainWindow
     void HookPlayerActions(PlayerRecord player)
     {
         var tab = playerTabs.FirstOrDefault(t => ReferenceEquals(t.Panel, editor));
-        if (tab is not null) tab.Sticky.Content = CreatePlayerScalarsPanel(player);
-
-        // 2. The actions panel is docked beside the section host by RenderEditor.
-
+        if (tab is not null) tab.Sticky.Content = PlayerActionBar(player, tab.Dirty);
         UpdateScalarDraftState(player);
-    }
-
-    Control? CreatePlayerScalarsPanel(PlayerRecord player)
-    {
-        if (backend.State.Status != ConnectionStatus.Connected) return null;
-        var fields = backend.Session.PlayerFields.ReadAll(player);
-        if (fields.Count == 0) return null;
-
-        var panel = new WrapPanel
-        {
-            Orientation = Orientation.Horizontal,
-        };
-
-        bool hasAny = false;
-        var existingDraft = playerScalarDrafts.GetValueOrDefault(player.Address);
-
-        foreach (var d in SquadScalarDefinitions.Descriptors)
-        {
-            if (d.Field is not (PlayerField.Condition or PlayerField.MatchSharpness or PlayerField.Jadedness)) continue;
-            if (!fields.TryGetValue(d.Field, out long snapshotVal))
-                continue;
-
-            hasAny = true;
-            long currentVal = existingDraft?.TryGetValue(d.Field, out var staged) == true
-                ? staged.Value
-                : snapshotVal;
-
-            var item = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 6,
-                Margin = new Thickness(0, 0, 18, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var lbl = new TextBlock
-            {
-                Text = Loc.S(d.Label),
-                FontSize = 12,
-                FontWeight = FontWeight.SemiBold,
-                Foreground = Brush("#94A3B8"),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            ToolTip.SetTip(lbl, $"{Loc.S(d.Label)} ({d.Min} .. {d.Max})");
-
-            var num = new NumericUpDown
-            {
-                Minimum = d.Min,
-                Maximum = d.Max,
-                Value = (decimal)currentVal,
-                Width = 74,
-                MinWidth = 0,
-                Height = 24,
-                MinHeight = 24,
-                ShowButtonSpinner = false,
-                VerticalContentAlignment = VerticalAlignment.Center,
-                HorizontalContentAlignment = HorizontalAlignment.Right,
-            };
-
-            num.ValueChanged += (_, _) =>
-            {
-                if (updating) return;
-                if (num.Value is { } nv)
-                {
-                    long newL = (long)nv;
-                    StageScalarChange(player, d.Field, snapshotVal, newL);
-                }
-            };
-
-            item.Children.Add(lbl);
-            item.Children.Add(num);
-            panel.Children.Add(item);
-        }
-
-        return hasAny
-            ? new Border
-            {
-                Background = UiKit.SurfaceAlt,
-                BorderBrush = UiKit.BorderSubtle,
-                BorderThickness = new Thickness(0, 1, 0, 1),
-                Padding = new Thickness(12, 5),
-                Child = panel,
-            }
-            : null;
     }
 
     void StageScalarChange(PlayerRecord player, PlayerField field, long snapshotVal, long newVal)
@@ -133,11 +47,14 @@ public sealed partial class MainWindow
             if (selected?.Address == player.Address && playerRcaValue is { } rca)
                 rca.Text = draft.RecommendedAbility().ToString(Inv);
         }
-        int total = scalarCount + stdCount + (informationDirty?.Invoke() == true ? 1 : 0);
+        int total = scalarCount + stdCount + (informationDirty?.Invoke() == true ? 1 : 0)
+            + (player.Id is { } id && noteDrafts.ContainsKey(id) ? 1 : 0);
 
         if (saveButton is not null) saveButton.IsEnabled = total > 0;
         status.Text = total > 0 ? Loc.F("{0} unsaved change(s)", total) : "";
+        lastDraftCount = total;
         if (total > 0) SetActiveTabDirty(true);
+        else RefreshActionBar(playerTabs.FirstOrDefault(t => ReferenceEquals(t.Button, activeEntityButton))?.Dirty == true);
         MarkEditedSection(player, total > 0);
     }
 
@@ -173,7 +90,7 @@ public sealed partial class MainWindow
         if (!playerDirtySections.TryGetValue(player.Address, out var sections)) playerDirtySections[player.Address] = sections = [];
         sections.Clear();
         if (playerPageSections.TryGetValue(player.Address, out var page)) sections.UnionWith(page);
-        SectionHost.MarkDirty("player", sections);
+        SectionHost.MarkDirty("player", sections.Select(PlayerGroupKey).ToHashSet());
     }
 
     void HookScalarDraftButtons(PlayerRecord player)
@@ -459,10 +376,32 @@ public sealed partial class MainWindow
         }
         AddDevelopmentSpeed(panel, player, isSquadMode, getSelectedPlayers, onStatus, onApplied, ActionBtn);
 
+        if (!isSquadMode && player is not null) return ToolSections(panel);
         var card = UiKit.Card(isSquadMode ? "Presets" : "Tools", panel);
         card.Width = ToolGrid.ToolsWidth;
         card.VerticalAlignment = VerticalAlignment.Top;
         return card;
+    }
+
+    /// <summary>The player's tools page: one card per section, in columns that use the page width, so labels are not cut.</summary>
+    static Control ToolSections(StackPanel panel)
+    {
+        var columns = new AdaptiveColumns { MaximumColumns = 4, MinimumColumnWidth = 260, Gap = 16 };
+        string title = "Chung"; var body = new StackPanel { Spacing = 6, Margin = new Thickness(12) };
+        void Flush()
+        {
+            if (body.Children.Count == 0) return;
+            var card = ConceptUi.Card(title, body); card.VerticalAlignment = VerticalAlignment.Top; columns.Children.Add(card);
+        }
+        foreach (var child in panel.Children.ToArray())
+        {
+            panel.Children.Remove(child);
+            if (child is TextBlock { Tag: ToolGrid.SectionTag } header) { Flush(); title = header.Text ?? ""; body = new StackPanel { Spacing = 6, Margin = new Thickness(12) }; continue; }
+            child.HorizontalAlignment = HorizontalAlignment.Stretch;
+            body.Children.Add(child);
+        }
+        Flush();
+        return columns;
     }
 
     /// <summary>Removes the player's planned retirement and sets the keep-playing traits at once; no preview. The History window can undo it.</summary>

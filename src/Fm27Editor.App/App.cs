@@ -16,7 +16,7 @@ public sealed class App : Application
 {
     public override void Initialize()
     {
-        Name = "FM27 Editor";
+        Name = "FM27Editor-Shinryo";
         AppTheme.Load();
         Fm27Editor.Core.Settings.LanguageSetting.Load();
         Fm27Editor.Core.Settings.DateSetting.Load();
@@ -82,17 +82,17 @@ public sealed class App : Application
 
     void ConfigureStyles()
     {
-        var accent = UiKit.Brush("#7C3AED");
+        var accent = UiKit.Accent;
         var accentHover = UiKit.Brush("#8B5CF6");
-        var accentSubtle = UiKit.Brush("#241B42");
-        var windowBg = UiKit.Brush("#0C0E14");
-        var surface = UiKit.Brush("#131620");
-        var surfaceInput = UiKit.Brush("#0E1119");
+        var accentSubtle = UiKit.AccentSoft;
+        var windowBg = UiKit.WindowBg;
+        var surface = UiKit.Surface;
+        var surfaceInput = UiKit.SurfaceInput;
         var surfaceElevated = UiKit.Brush("#191D2B");
         var surfaceHover = UiKit.Brush("#22283B");
         var surfaceDisabled = UiKit.Brush("#141722");
-        var borderSubtle = UiKit.Brush("#222738");
-        var borderControl = UiKit.Brush("#2D344B");
+        var borderSubtle = UiKit.BorderSubtle;
+        var borderControl = UiKit.BorderControl;
         var borderDisabled = UiKit.Brush("#1E2333");
         var textPrimary = UiKit.Brush("#F1F5F9");
         var textSecondary = UiKit.Brush("#94A3B8");

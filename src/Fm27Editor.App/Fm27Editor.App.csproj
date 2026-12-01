@@ -11,7 +11,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <AssemblyName>Fm27Editor</AssemblyName>
-    <Product>Football Manager 27 Editor</Product>
+    <Product>FM27Editor-Shinryo</Product>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

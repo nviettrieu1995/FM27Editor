@@ -18,7 +18,7 @@ public static partial class Loc
         m["Reload current screen (Ctrl+R)"] = "Tải lại màn hình hiện tại (Ctrl+R)";
         m["Mass Edit (Ctrl+M)"] = "Chỉnh sửa hàng loạt (Ctrl+M)";
         m["Edit History"] = "Lịch sử chỉnh sửa";
-        m["Gameplay Tools (Wonderkid Academy & Development Speed)"] = "Công cụ trong game (Học viện Thần đồng & Tốc độ phát triển)";
+        m["Gameplay Tools (Wonderkid Academy & Development Speed)"] = "Điều chỉnh Wonderkid Academy (Học viện Thần đồng & Tốc độ phát triển)";
         m["Your Manager"] = "HLV của bạn";
         m["No player-controlled manager is currently managing a team."] = "Hiện không có HLV người chơi nào đang dẫn đội.";
         m["Squad Rules"] = "Quy định đội hình";
@@ -334,10 +334,10 @@ public static partial class Loc
         m["Development speed: removed {0} stale player row(s)."] = "Tốc độ phát triển: đã gỡ {0} cầu thủ cũ không còn hiệu lực.";
         m["Development speed cleanup failed: {0}"] = "Dọn dẹp tốc độ phát triển thất bại: {0}";
         m["Force Board Request switched off"] = "Đã tắt Buộc duyệt yêu cầu ban lãnh đạo";
-        m["A save was loaded, so Force Board Request was switched off. You can turn it on again in Gameplay Tools."] = "Đã nạp bản lưu nên tính năng Buộc duyệt yêu cầu ban lãnh đạo đã tắt. Bạn có thể bật lại trong Công cụ trong game.";
+        m["A save was loaded, so Force Board Request was switched off. You can turn it on again in Gameplay Tools."] = "Đã nạp bản lưu nên tính năng Buộc duyệt yêu cầu ban lãnh đạo đã tắt. Bạn có thể bật lại trong Điều chỉnh Wonderkid Academy.";
         m["Wonderkid Academy switched off"] = "Học viện Thần đồng đã tắt";
         m["A save was loaded, so Wonderkid Academy was switched off. Your settings are kept. You can turn it on again in Gameplay Tools."] =
-            "Một save vừa được tải, nên Học viện Thần đồng đã tự tắt. Cài đặt của bạn vẫn được giữ: hãy bật lại trong Công cụ trong game nếu muốn dùng cho save này.";
+            "Một save vừa được tải, nên Học viện Thần đồng đã tự tắt. Cài đặt của bạn vẫn được giữ: hãy bật lại trong Điều chỉnh Wonderkid Academy nếu muốn dùng cho save này.";
         m["Wonderkid Academy could not be switched off: {0}"] = "Không thể tắt Học viện Thần đồng: {0}";
 
         // Connection & errors

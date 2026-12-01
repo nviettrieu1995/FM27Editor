@@ -201,17 +201,17 @@ public sealed partial class MainWindow
 
         left.Children.Add(new Border
         {
-            Background = UiKit.Accent,
+            Background = Brushes.Transparent,
             CornerRadius = new CornerRadius(3),
-            Padding = new Thickness(8, 4),
+            Padding = new Thickness(10, 0), Width = 176,
             Margin = new Thickness(0, 0, 4, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {
                 Text = "FM27",
-                FontSize = 12.5,
+                FontSize = 30, FontStyle = FontStyle.Italic,
                 FontWeight = FontWeight.Black,
-                Foreground = Brushes.White,
+                Foreground = UiKit.TextPrimary,
                 LetterSpacing = 0.5,
             },
         });
@@ -265,6 +265,7 @@ public sealed partial class MainWindow
 
         left.Children.Add(ToolBtn("M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z", "Return to module list", GoHome));
         var saveBtn = ToolBtn("M15,9H5V5H15M12,19A3,3 0 0,1 9,16A3,3 0 0,1 12,13A3,3 0 0,1 15,16A3,3 0 0,1 12,19M17,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V7L17,3Z", "Save changes on current page (Ctrl+S)", SaveCurrentEntity);
+        tourSaveTarget = saveBtn;
         saveBtn.Classes.Add("accent");
         left.Children.Add(saveBtn);
         left.Children.Add(ToolBtn("M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z", "Reload current screen (Ctrl+R)", ReloadCurrentScreen));
@@ -282,8 +283,21 @@ public sealed partial class MainWindow
         // Calendar: the players about to retire; arrows: the pending future transfers (FMRTE has both on its toolbar).
         left.Children.Add(ToolBtn("M19,19H5V8H19M16,1V3H8V1H6V3H5C3.89,3 3,3.89 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3H18V1M17,12H12V17H17V12Z", "View Players Retirements", ShowRetirementsTab));
         left.Children.Add(ToolBtn("M21,9L17,5V8H10V10H17V13M7,11L3,15L7,19V16H14V14H7V11Z", "View Future Transfers", ShowFutureTransfersTab));
-        left.Children.Add(BuildThemeToggle());
-        left.Children.Add(BuildSettingsButton());
+        var themeToggle = BuildThemeToggle();
+        var settingsButton = BuildSettingsButton();
+        var toolList = new StackPanel { Spacing = 5, Margin = new Thickness(8) };
+        foreach (var button in left.Children.OfType<Button>().Skip(4).ToArray())
+        {
+            left.Children.Remove(button);
+            var icon = button.Content as Control; button.Content = null;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+            if (icon is not null) row.Children.Add(icon);
+            row.Children.Add(new TextBlock { Text = ToolTip.GetTip(button)?.ToString() ?? "Công cụ", VerticalAlignment = VerticalAlignment.Center, FontSize = 13 });
+            button.Content = row; button.Width = 290; button.Height = 34; button.MinHeight = 34;
+            button.HorizontalContentAlignment = HorizontalAlignment.Left; button.Padding = new Thickness(10, 5);
+            toolList.Children.Add(button);
+        }
+        left.Children.Add(new Button { Content = "Công cụ ▾", MinHeight = 30, Flyout = new Flyout { Content = toolList } });
 
         modules.Width = 124;
         modules.MinHeight = 28;
@@ -337,6 +351,7 @@ public sealed partial class MainWindow
         searchHost.Children.Add(searchOpen);
 
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        right.Children.Add(themeToggle); right.Children.Add(settingsButton);
         var github = new Button
         {
             Content = new Avalonia.Controls.Shapes.Path
@@ -366,6 +381,7 @@ public sealed partial class MainWindow
             Classes = { "accent" },
         }, "Load Game");
         loadGame.Click += async (_, _) => await ReloadGameAsync();
+        tourLoadTarget = loadGame;
         right.Children.Add(github);
         right.Children.Add(loadGame);
 
@@ -505,7 +521,9 @@ public sealed partial class MainWindow
         VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
     };
     readonly StackPanel entityScrollButtons = new() { Orientation = Orientation.Horizontal, Spacing = 2, Margin = new Thickness(4, 0), VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
-    readonly ContentControl bodyHost = new() { Background = UiKit.WindowBg };
+    // Side gutters so lists and cards never touch the window edge.
+    // Side gutters; on 2K–4K screens the content stops at 1920px and is centred so related facts stay close together.
+    readonly ContentControl bodyHost = new() { Background = UiKit.WindowBg, Padding = new Thickness(20, 0, 20, 0), MaxWidth = 1920, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
     readonly Dictionary<string, Control> moduleRoots = new(StringComparer.Ordinal);
     readonly Dictionary<string, object?> moduleNav = new(StringComparer.Ordinal);
     readonly Dictionary<string, Button> moduleButtons = new(StringComparer.Ordinal);
@@ -563,9 +581,11 @@ public sealed partial class MainWindow
             BorderBrush = UiKit.BorderSubtle,
             BorderThickness = new Thickness(0, 0, 0, 1),
             Height = 33,
-            IsVisible = true,
-            Child = dock,
+            IsVisible = false,
+            Child = new Grid { ColumnDefinitions = new ColumnDefinitions("204,*"), Children = {
+                new Border { Background = ConceptUi.Surface("#170E29", "#250D3B") }, dock } },
         };
+        Grid.SetColumn(dock, 1);
         row.SizeChanged += (_, _) => UpdateEntityScrollButtons();
         entityRowHost = row;
         return row;
@@ -593,7 +613,7 @@ public sealed partial class MainWindow
     void UpdateEntityRow()
     {
         if (entityRowHost is not null)
-            entityRowHost.IsVisible = true;
+            entityRowHost.IsVisible = entityStrip.Children.Count > 0;
         Dispatcher.UIThread.Post(UpdateEntityScrollButtons, DispatcherPriority.Loaded);
     }
 
@@ -644,7 +664,7 @@ public sealed partial class MainWindow
         if (!IsActiveTabDirty()) return true;
         switch (await UnsavedDialog.Ask(this))
         {
-            case 0: SaveCurrentEntity(); break;
+            case 0: SaveCurrentEntity(); if (IsActiveTabDirty()) return false; break;
             case 1:
                 DropActiveTab();
                 return true;
@@ -684,7 +704,12 @@ public sealed partial class MainWindow
         bool active = ReferenceEquals(player?.Button ?? kind?.Button, activeEntityButton);
         int choice = await UnsavedDialog.Ask(this, active);
         if (choice == 2) return false;
-        if (choice == 0) SaveCurrentEntity();
+        if (choice == 0)
+        {
+            if (!active) return false;
+            SaveCurrentEntity();
+            if (player?.Dirty == true || kind?.Dirty == true) return false;
+        }
         DropTabDrafts(player, kind);
         return true;
     }
@@ -693,6 +718,7 @@ public sealed partial class MainWindow
     {
         if (player?.Player is { } record)
         {
+            if (record.Id is { } noteId) noteDrafts.Remove(noteId);
             drafts.Remove(record.Address);
             playerScalarDrafts.Remove(record.Address);
             playerDirtySections.Remove(record.Address);
@@ -740,6 +766,8 @@ public sealed partial class MainWindow
         {
             player.Dirty = dirty;
             SetEntityTitle(player.Button, player.Title, dirty);
+            if (!dirty) lastDraftCount = 0;
+            RefreshActionBar(dirty);
             return;
         }
         if (kindTabs.FirstOrDefault(t => ReferenceEquals(t.Button, activeEntityButton)) is { } kind)
@@ -770,11 +798,12 @@ public sealed partial class MainWindow
         }, header);
         button.Click += (_, _) => ShowModule(header);
         moduleButtons[header] = button;
-        moduleBar.Children.Add(button);
+        RefreshModuleGroups();
     }
 
     void UpdateModuleBarStyles()
     {
+        RefreshModuleGroups();
         bool onListScreen = activeEntityButton is null;
         foreach (var (name, button) in moduleButtons)
         {
@@ -788,6 +817,8 @@ public sealed partial class MainWindow
 
     void ShowModule(string header)
     {
+        if (header == "Squad Builder") EnsureSquadBuilderModule();
+        if (header == "Tactics Rating") EnsureTacticsRatingModule();
         if (!moduleRoots.TryGetValue(header, out var root)) return;
         activeEntityButton = null;
         HighlightEntityTab();
@@ -870,10 +901,16 @@ public sealed partial class MainWindow
         var header = new ContentControl { Margin = new Thickness(10, 8, 10, 7) };
         DockPanel.SetDock(header, Dock.Top);
         var rail = new ContentControl { Margin = new Thickness(10, 0, 0, 8), VerticalAlignment = VerticalAlignment.Top };
-        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("168,*") };
-        body.Children.Add(rail);
-        Grid.SetColumn(scroll, 1); body.Children.Add(scroll);
-        var root = new DockPanel { Background = UiKit.WindowBg, Children = { header, sticky, body } };
+        var railStack = new DockPanel { Margin = new Thickness(12, 10) };
+        var railTop = new StackPanel { Children = {
+            new TextBlock { Text = "HỒ SƠ CẦU THỦ", FontSize = 11, Foreground = UiKit.TextMuted, Margin = new Thickness(4, 0, 0, 14) } } };
+        DockPanel.SetDock(railTop, Dock.Top); railStack.Children.Add(railTop); rail.Margin = new Thickness(0); railStack.Children.Add(rail);
+        var root = new Grid { Background = UiKit.WindowBg, ColumnDefinitions = new ColumnDefinitions("204,*"), RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        var railBorder = new Border { Background = ConceptUi.Surface("#170E29", "#250D3B"), BorderBrush = UiKit.BorderSubtle, BorderThickness = new Thickness(0, 0, 1, 0), Child = railStack };
+        Grid.SetRowSpan(railBorder, 3); root.Children.Add(railBorder);
+        Grid.SetColumn(header, 1); root.Children.Add(header);
+        Grid.SetColumn(scroll, 1); Grid.SetRow(scroll, 1); root.Children.Add(scroll);
+        Grid.SetColumn(sticky, 1); Grid.SetRow(sticky, 2); root.Children.Add(sticky);
         var tab = new PlayerTab { Player = player, Identity = identity, Title = player.DisplayName, Panel = panel, Root = root, Sticky = sticky, Header = header, Rail = rail };
         tab.Button = MakeEntityButton(player.DisplayName, () => ActivatePlayerTab(tab), () => ClosePlayerTab(tab));
         playerTabs.Add(tab);
@@ -1485,8 +1522,30 @@ public sealed partial class MainWindow
         if (first is not null) first.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
     }
 
+    bool collectingPlayerSave, playerRenderRequested, anyPlayerRender, playerSaveFailed;
+    bool primaryPlayerSaveSucceeded = true, rebuildAfterPrimaryFailure;
     void SaveCurrentEntity()
     {
+        if (!playerTabs.Any(t => ReferenceEquals(t.Root, bodyHost.Content))) { SaveCurrentEntityCore(); return; }
+        collectingPlayerSave = true; playerRenderRequested = anyPlayerRender = playerSaveFailed = rebuildAfterPrimaryFailure = false;
+        try { SaveCurrentEntityCore(); }
+        catch (Exception ex) { playerSaveFailed = true; status.Text = UserMessage.For(ex); }
+        finally
+        {
+            collectingPlayerSave = false;
+            if (playerSaveFailed) { if (rebuildAfterPrimaryFailure) RenderEditor(); SetActiveTabDirty(true); }
+            else if (anyPlayerRender) RenderEditor();
+        }
+    }
+
+    void SaveCurrentEntityCore()
+    {
+        bool savedNote = false;
+        if (playerTabs.Any(t => ReferenceEquals(t.Root, bodyHost.Content)) && selected?.Id is { } noteId && noteDrafts.ContainsKey(noteId))
+        {
+            try { SavePlayerNote(); savedNote = true; }
+            catch (Exception ex) { playerSaveFailed = true; status.Text = UserMessage.For(ex); return; }
+        }
         Button? primary = null;
         if (playerTabs.FirstOrDefault(t => ReferenceEquals(t.Root, bodyHost.Content)) is { } playerTab) primary = playerTab.Save;
         else if (bodyHost.Content is Control shownBody && screens.FirstOrDefault(s => s.OwnsBody(shownBody)) is { } screen) primary = screen.SaveButton;
@@ -1502,12 +1561,30 @@ public sealed partial class MainWindow
                 .ToArray()
             : [];
         bool ranAny = false;
-        if (primary is { IsEnabled: true }) { RaiseClick(primary); ranAny = true; }
         foreach (var (key, draft) in pendingContracts)
-            if (selected is { } owner) { SaveContract(owner, draft, key == owner.Address ? 0UL : key); ranAny = true; }
+            if (selected is { } owner)
+            {
+                SaveContract(owner, draft, key == owner.Address ? 0UL : key); ranAny = true;
+                if (draft.Changes.Count > 0) { playerSaveFailed = true; return; }
+            }
         foreach (var button in subSaves)
-            if (button.IsEnabled) { RaiseClick(button); ranAny = true; }
-        if (ranAny) return;
+            if (button.IsEnabled)
+            {
+                playerRenderRequested = false; RaiseClick(button); ranAny = true;
+                if (collectingPlayerSave && !playerRenderRequested && button.IsEnabled) { playerSaveFailed = true; return; }
+                if (collectingPlayerSave && playerRenderRequested) button.IsEnabled = false;
+            }
+        // Local editors must finish before primary Save removes/rebases the shared attribute draft.
+        if (primary is { IsEnabled: true })
+        {
+            playerRenderRequested = false; primaryPlayerSaveSucceeded = true;
+            RaiseClick(primary); ranAny = true;
+            if (collectingPlayerSave && !primaryPlayerSaveSucceeded)
+            {
+                playerSaveFailed = true; rebuildAfterPrimaryFailure = playerRenderRequested; return;
+            }
+        }
+        if (ranAny || savedNote) return;
 
         status.Text = Loc.S("No unsaved changes");
     }

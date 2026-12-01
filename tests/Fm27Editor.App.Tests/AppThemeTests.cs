@@ -83,8 +83,25 @@ public sealed class AppThemeTests : IDisposable
     }
 
     [Fact]
-    public void DarkColoursAreNeverChanged() =>
-        Assert.Equal(Color.Parse("#7C3AED"), AppTheme.Resolve(Color.Parse("#7C3AED"), ThemeMode.Dark));
+    public void UnmappedDataColoursAreNotChangedByTheDarkInterfacePalette() =>
+        Assert.Equal(Color.Parse("#1A4339"), AppTheme.Resolve(Color.Parse("#1A4339"), ThemeMode.Dark));
+
+    [Theory]
+    [InlineData("#0D0A18","#031522")]
+    [InlineData("#171222","#061C2A")]
+    [InlineData("#251B36","#071C2B")]
+    [InlineData("#8F00FF","#0866FF")]
+    [InlineData("#A229FF","#0866FF")]
+    [InlineData("#6900EF","#0054D8")]
+    public void DarkInterfaceUsesOwnerReferenceNavyAndBlue(string source,string expected) =>
+        Assert.Equal(Color.Parse(expected),AppTheme.Resolve(Color.Parse(source),ThemeMode.Dark));
+
+    [Fact]public void ReferenceBlueAndDarkMutedTextRemainReadable()
+    {
+        Assert.True(Contrast(Colors.White,AppTheme.Resolve(Color.Parse("#8F00FF"),ThemeMode.Dark))>=4.5);
+        Assert.True(Contrast(AppTheme.Resolve(Color.Parse("#94A3B8"),ThemeMode.Dark),AppTheme.Resolve(Color.Parse("#171222"),ThemeMode.Dark))>=4.5);
+        Assert.Equal(Color.Parse("#800866FF"),AppTheme.Resolve(Color.Parse("#808F00FF"),ThemeMode.Dark));
+    }
 
     [Fact]
     public void ABrushAlreadyOnScreenChangesColourWhenTheThemeChanges()
@@ -93,14 +110,14 @@ public sealed class AppThemeTests : IDisposable
         {
             var brush = (SolidColorBrush)AppTheme.Brush("#131620");
             Assert.Same(brush, AppTheme.Brush("#131620"));
-            Assert.Equal(Color.Parse("#131620"), brush.Color);
+            Assert.Equal(Color.Parse("#061C2A"), brush.Color);
 
             AppTheme.Set(ThemeMode.Light);
             Assert.Equal(Colors.White, brush.Color);
             Assert.Equal(Color.Parse("#2563EB"), ((SolidColorBrush)AppTheme.Brush("#7C3AED")).Color);
 
             AppTheme.Set(ThemeMode.Dark);
-            Assert.Equal(Color.Parse("#131620"), brush.Color);
+            Assert.Equal(Color.Parse("#061C2A"), brush.Color);
         });
     }
 

@@ -280,7 +280,7 @@ internal sealed class StadiumScreen(IScreenHost host)
         var pitchItems = StadiumLabels.Groups[2].Items.Where(i => values.ContainsKey(i.Field)).Select(i => (Loc.S(i.Label), FieldControl(i.Field, values[i.Field]))).ToList();
         pitchItems.Insert(pitchItems.FindIndex(i => i.Item1 == Loc.S("Pitch Width (m)")) + 1, (Loc.S("Int. Length / Width (m)"), IntSizeControl()));
 
-        var informationPanel = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
+        var informationPanel = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 310 };
         var columns = new[] { new StackPanel { Spacing = 12 }, new StackPanel { Spacing = 12 } };
         Grid.SetColumn(columns[0], 0);
         Grid.SetColumn(columns[1], 2);

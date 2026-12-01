@@ -37,7 +37,7 @@ public class GoldenGenerationHookTests
         readonly nint player, record, club, nation, continent;
         readonly Harness run;
 
-        public NativeRoutine()
+        public NativeRoutine(bool fixedClock = false)
         {
             Block = VirtualAlloc(0, HarnessOffset + 0x1000, 0x3000, 0x40);
             if (Block == 0) throw new InvalidOperationException("VirtualAlloc failed");
@@ -60,6 +60,14 @@ public class GoldenGenerationHookTests
             h.AddRange([0x5F, 0x5E, 0xC3]);                         // resume: pop rdi; pop rsi; ret
 
             var block = GoldenGenerationHook.BuildBlock(cave, resume - 7, GameSiteBytes[..7], Profile());
+            if (fixedClock)
+            {
+                // mov eax,edx in place of rdtsc: the following xor eax,edx makes the clock
+                // contribution zero. Only this harness allocation is changed, never game code.
+                for (int i = 0x40; i < 0x300 - 1; i++)
+                    if (block[i] == 0x0F && block[i + 1] == 0x31)
+                    { block[i] = 0x89; block[i + 1] = 0xD0; }
+            }
             Marshal.Copy(block, 0, Block, block.Length);
             Marshal.Copy(h.ToArray(), 0, (nint)harness, h.Count);
             run = Marshal.GetDelegateForFunctionPointer<Harness>((nint)harness);
@@ -146,7 +154,23 @@ public class GoldenGenerationHookTests
             Assert.InRange(pa, 150, 170);
             seen.Add(pa);
         }
-        Assert.True(seen.Count > 1, "the draw never varied");
+        Assert.True(seen.Count > 1, $"the draw never varied: {string.Join(", ", seen)}");
+    }
+
+    [Fact]
+    public void PA_draws_vary_even_when_the_clock_contribution_is_constant()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var r = new NativeRoutine(fixedClock: true);
+        r.Settings(true, 150, 170);
+        var seen = new HashSet<int>();
+        for (int i = 0; i < 300; i++)
+        {
+            int pa = r.Run(40, 80).Pa;
+            Assert.InRange(pa, 150, 170);
+            seen.Add(pa);
+        }
+        Assert.Equal(21, seen.Count);
     }
 
     [Fact]
@@ -259,6 +283,25 @@ public class GoldenGenerationHookTests
         Assert.Equal((true, 150, 190, 25, GoldenGenerationScope.Club), (state.Settings.Enabled, state.Settings.MinPa, state.Settings.MaxPa, state.Settings.WonderkidChance, state.Settings.Scope));
         Assert.Equal([680, 1], state.Settings.Ids);
         Assert.False(hook.Configure(false, 150, 190, 25, GoldenGenerationScope.All, []).Settings.Enabled);
+    }
+
+    [Fact]
+    public void Timestamp_only_revision_is_replaced_in_a_new_disabled_block_on_explicit_install()
+    {
+        var (memory, profile) = Module_((int)SiteRva);
+        var host = new FakeHost(memory);
+        var first = new GoldenGenerationHook(memory, host, profile, Module, 0x10000).Install();
+        Assert.True(memory.TryWrite(first.Cave + 7, [(byte)'3']));
+        var updated = new GoldenGenerationHook(memory, host, profile, Module, 0x10000);
+        Assert.Null(updated.Read());
+        var installed = updated.Install();
+        Assert.NotEqual(first.Cave, installed.Cave);
+        Assert.False(installed.Settings.Enabled);
+        Assert.Equal("FM27GLD4"u8.ToArray(), memory.Read(installed.Cave, 8));
+        // A thread may still be inside the retired block, so migration must retain its allocation.
+        Assert.Equal("FM27GLD3"u8.ToArray(), memory.Read(first.Cave, 8));
+        updated.Uninstall();
+        Assert.Equal(GameSiteBytes, memory.Read(Module + SiteRva, GameSiteBytes.Length));
     }
 
     /// <summary>Loading another save switches Wonderkid Academy off (the user's choice, 14/11/2026) and keeps the settings.</summary>

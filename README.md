@@ -1,3 +1,5 @@
+> **FM27Editor-Shinryo** is a modified version (fork) of [Football Manager 27 Editor](https://github.com/Jackhamerp24/Football-Manager-27-Editor) by its original authors, distributed under the same GPL-3.0-or-later licence (see [LICENSE](LICENSE)). Modified by Shinryo, December 2026: redesigned desktop UI/UX, scouting report, role and style comparison, trait advice, ability generator, Tactics Rating and first-run tour. All changes are listed in [releases/1.5.7.md](releases/1.5.7.md); Vietnamese notes in [README-CUSTOM-VI.md](README-CUSTOM-VI.md). The original project's README follows unchanged.
+
 <p align="center"><img src="docs/images/icon.png" alt="Football Manager 27 Editor" width="160"></p>
 
 # Football Manager 27 Editor

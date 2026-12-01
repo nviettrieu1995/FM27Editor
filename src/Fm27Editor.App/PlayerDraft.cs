@@ -9,7 +9,10 @@ public sealed class PlayerDraft(PlayerRecord original)
     readonly Dictionary<FieldDescriptor<PlayerRecord>, int> changes = [];
     public PlayerRecord Original { get; } = original;
     public PlayerLegend? Legend { get; private set; }
-    public int Count => changes.Count + (Legend is null ? 0 : 1);
+    public (ulong Expected, ulong Value)? WonderkidTraits { get; private set; }
+    bool generatedTraitDraft;
+    public int Count => changes.Count + (Legend is null ? 0 : 1) + (WonderkidTraits is null ? 0 : 1);
+    public int Revision { get; private set; }
     public int Value(FieldDescriptor<PlayerRecord> field) => changes.TryGetValue(field, out var value) ? value : DefaultValue(field);
 
     internal (byte[] Attributes, byte[] Positions) PreviewRatings()
@@ -43,9 +46,18 @@ public sealed class PlayerDraft(PlayerRecord original)
         return RcaCalculator.Calculate(attributes, positions);
     }
 
+    internal PlayerRecord PreviewPlayer()
+    {
+        var (attributes, positions) = PreviewRatings();
+        return TacticalScout.Copy(Original, attributes, Value(PlayerFields.All.Single(f => f.Id == "CA")),
+            WonderkidTraits?.Value, positions, Value(PlayerFields.All.Single(f => f.Id == "PA")), Original.AttributeScale);
+    }
+
     public void SetLegend(PlayerLegend? legend)
     {
+        if (legend is not null && WonderkidTraits is not null) throw new InvalidOperationException("Save or discard the wonderkid draft before choosing a legend.");
         Legend = legend;
+        Revision++;
         if (legend is null)
             foreach (var (field, value) in changes.ToArray())
                 if (field.Read(Original) == value) changes.Remove(field);
@@ -69,6 +81,57 @@ public sealed class PlayerDraft(PlayerRecord original)
     {
         if (field.Write is null || value < field.Min || value > field.Max) throw new ArgumentOutOfRangeException(nameof(value));
         if (value == DefaultValue(field)) changes.Remove(field); else changes[field] = value;
+        Revision++;
+    }
+
+    public void StageWonderkid(WonderkidPlan plan, ulong? currentTraits)
+    {
+        if (Legend is not null) throw new InvalidOperationException("Clear the legend draft before making a wonderkid.");
+        var snapshot = PreviewPlayer();
+        if (plan.SourcePositions is { } source && (!source.SequenceEqual(snapshot.Positions)
+            || plan.SourceLeftFoot != snapshot.Attribute(PlayerAttribute.LeftFoot)
+            || plan.SourceRightFoot != snapshot.Attribute(PlayerAttribute.RightFoot)))
+            throw new InvalidOperationException("Positions or feet changed. Generate a fresh wonderkid preview first.");
+        var predictedRaw = (byte[])snapshot.RawAttributes.Clone();
+        foreach (var a in RcaCalculator.AttributeOrder)
+            if (plan.Attributes.TryGetValue(a, out int value)) predictedRaw[(int)a] = value == Original.Attribute(a)
+                ? Original.Raw(a) : AttributeScaling.ToRaw(value, Original.AttributeScale);
+        if (Math.Abs(RcaCalculator.Calculate(predictedRaw, snapshot.Positions) - plan.CurrentAbility) > 3)
+            throw new InvalidOperationException("Preview no longer matches the draft RCA budget. Generate again using the original write basis.");
+        var manualTraits = !generatedTraitDraft ? WonderkidTraits : null;
+        WonderkidTraits = currentTraits is null ? manualTraits : null;
+        generatedTraitDraft = false;
+        foreach (var field in PlayerFields.All)
+        {
+            if (field.Id == "CA") Stage(field, plan.CurrentAbility);
+            else if (field.Id == "PA") Stage(field, plan.PotentialAbility);
+            else if (field.Group != "Personality" && Enum.TryParse<PlayerAttribute>(field.Id, out var a)
+                && RcaCalculator.AttributeOrder.Contains(a) && plan.Attributes.TryGetValue(a, out int value))
+                Stage(field, value);
+        }
+        if (currentTraits is { } current)
+        {
+            ulong desired = plan.PreferredMoves & PreferredMovesAccess.Editable;
+            WonderkidTraits = desired == (current & PreferredMovesAccess.Editable) ? null : (current, desired);
+            generatedTraitDraft = WonderkidTraits is not null;
+        }
+        Revision++;
+    }
+
+    public void StagePreferredMoves(ulong expected, ulong desired)
+    {
+        if (Legend is not null) throw new InvalidOperationException("Save or discard the legend draft first.");
+        if ((desired & ~PreferredMovesAccess.Editable) != 0) throw new ArgumentOutOfRangeException(nameof(desired));
+        ulong original = WonderkidTraits?.Expected ?? expected;
+        WonderkidTraits = desired == (original & PreferredMovesAccess.Editable) ? null : (original, desired);
+        generatedTraitDraft = false; Revision++;
+    }
+
+    public void SaveWonderkidTraits(PreferredMovesAccess access)
+    {
+        if (WonderkidTraits is not { } traits) return;
+        access.Set(Original, traits.Expected, traits.Value);
+        WonderkidTraits = null;
     }
 
     internal void SaveLegend(PlayerWriter writer)
@@ -98,6 +161,8 @@ public sealed class PlayerDraft(PlayerRecord original)
     {
         var rebased = new PlayerDraft(fresh);
         rebased.SetLegend(Legend);
+        rebased.WonderkidTraits = WonderkidTraits;
+        rebased.generatedTraitDraft = generatedTraitDraft;
         foreach (var (field, value) in changes) rebased.Stage(field, value);
         return rebased;
     }

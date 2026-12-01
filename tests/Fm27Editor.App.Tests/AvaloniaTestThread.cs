@@ -38,6 +38,8 @@ namespace Fm27Editor.App.Tests;
 /// </remarks>
 static class AvaloniaTestThread
 {
+    // Explicit opt-in for background QA on a person's desktop; native Windows CI coverage stays available.
+    internal static bool IsHeadless => !OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("FM27_EDITOR_HEADLESS_TESTS") == "1";
     static readonly object StartGate = new();
     static readonly BlockingCollection<(Action Action, TaskCompletionSource Done)> Queue = new();
     static Thread? uiThread;
@@ -56,7 +58,7 @@ static class AvaloniaTestThread
                 try
                 {
                     AppBuilder builder = Program.BuildAvaloniaApp();
-                    if (!OperatingSystem.IsWindows()) builder = builder.UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+                    if (IsHeadless) builder = builder.UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
                     builder.SetupWithoutStarting();
                 }
                 catch (Exception ex) { startFailure = ex; }

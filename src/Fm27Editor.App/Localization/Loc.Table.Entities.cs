@@ -1121,7 +1121,7 @@ public static partial class Loc
         m["Minimum X-year contracts for first-team players"] = "Hợp đồng tối thiểu X năm cho cầu thủ đội một";
 
         // Gameplay Tools (Wonderkid Academy & Development Speed) & Freezer Manager
-        m["Gameplay Tools"] = "Công cụ trong game";
+        m["Gameplay Tools"] = "Điều chỉnh Wonderkid Academy";
         m["Freezer Manager"] = "Quản lý Đóng băng";
         m["Freezer unavailable"] = "Tính năng Đóng băng không khả dụng";
         m["Frozen"] = "Đang đóng băng";

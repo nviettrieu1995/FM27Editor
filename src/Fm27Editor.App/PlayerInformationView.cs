@@ -2,6 +2,7 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.LogicalTree;
 using Fm27Editor.Core.Nations;
 using Fm27Editor.Core.Offsets;
 using Fm27Editor.Core.Players;
@@ -50,7 +51,11 @@ public sealed partial class MainWindow
         // FMRTE keeps the stat columns equal width and right-aligns the numbers.
         Control Column(string group, Control? header = null)
         {
+            header ??= new TextBlock { Text = Loc.S(group), FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary };
             var control = GroupControl(group, player, header);
+            foreach (var label in control.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.FontWeight == FontWeight.Normal)) label.FontSize = 13;
+            foreach (var input in control.GetLogicalDescendants().OfType<TextBox>())
+            { input.Width = input.MaxWidth = 30; input.Height = input.MinHeight = 22; input.FontSize = 13; }
             if (control is Border border)
             {
                 border.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -75,7 +80,8 @@ public sealed partial class MainWindow
                     technical.Classes.Set("accent", !keeper);
                     goalkeeping.Classes.Set("accent", keeper);
                     if (picker.Parent is Panel oldParent) oldParent.Children.Remove(picker);
-                    selectedColumn.Content = Column(keeper ? "Goalkeeping" : "Technical", picker);
+                    selectedColumn.Content = Column(keeper ? "Goalkeeping" : "Technical", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6,
+                        Children = { new TextBlock { Text = Loc.S(keeper ? "Goalkeeping" : "Technical"), FontWeight = FontWeight.SemiBold, FontSize = 13, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center }, picker } });
                 }
                 technical.Click += (_, _) => Select(false);
                 goalkeeping.Click += (_, _) => Select(true);
@@ -219,7 +225,7 @@ public sealed partial class MainWindow
             Row(label, FieldControl(field, player, labelOverride: ""));
         }
 
-        foreach (var descriptor in SquadScalarDefinitions.Descriptors.Where(d => d.Field is PlayerField.Morale or PlayerField.AskingPrice or PlayerField.Caps or PlayerField.InternationalGoals or PlayerField.SubCaps or PlayerField.SubGoals))
+        foreach (var descriptor in SquadScalarDefinitions.Descriptors.Where(d => d.Field is PlayerField.AskingPrice or PlayerField.Caps or PlayerField.InternationalGoals or PlayerField.SubCaps or PlayerField.SubGoals))
         {
             if (!values.TryGetValue(descriptor.Field, out long original)) continue;
             long current = playerScalarDrafts.GetValueOrDefault(player.Address)?.TryGetValue(descriptor.Field, out var staged) == true ? staged.Value : original;

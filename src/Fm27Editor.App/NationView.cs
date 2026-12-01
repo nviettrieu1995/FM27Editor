@@ -207,12 +207,12 @@ internal sealed class NationScreen(IScreenHost host)
             return box;
         }
 
-        var informationColumns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
+        var informationColumns = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 310 };
         var info = new[] { new StackPanel { Spacing = 12 }, new StackPanel { Spacing = 12 } };
         Grid.SetColumn(info[0], 0); Grid.SetColumn(info[1], 2);
         informationColumns.Children.Add(info[0]); informationColumns.Children.Add(info[1]);
 
-        var teamColumns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
+        var teamColumns = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 310 };
         var team = new[] { new StackPanel { Spacing = 12 }, new StackPanel { Spacing = 12 } };
         Grid.SetColumn(team[0], 0); Grid.SetColumn(team[1], 2);
         teamColumns.Children.Add(team[0]); teamColumns.Children.Add(team[1]);

@@ -31,6 +31,7 @@ public sealed partial class MainWindow
     Control ComparisonPanel(PlayerRecord player)
     {
         var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(ScreenLayout.Heading("So sánh cầu thủ", "Chọn cầu thủ đối chiếu để xem từng nhóm thuộc tính cạnh nhau."));
         var others = rows.OfType<PlayerRecord>().ToList();
         var pick = new Button { Width = 300, HorizontalContentAlignment = HorizontalAlignment.Left, Content = Loc.S("Choose player…") };
         pick.Click += async (_, _) =>
@@ -46,7 +47,11 @@ public sealed partial class MainWindow
         var pickerRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 8), Children = { pick } };
         panel.Children.Add(UiKit.Card("Compare Player", pickerRow));
 
-        if (others.FirstOrDefault(p => p.Address == compareWith) is not { } other || other.Address == player.Address) return panel;
+        if (others.FirstOrDefault(p => p.Address == compareWith) is not { } other || other.Address == player.Address)
+        {
+            panel.Children.Add(ScreenLayout.Empty("Chưa chọn cầu thủ đối chiếu", "Bấm Chọn cầu thủ ở phía trên. Các chỉ số sẽ dùng dữ liệu hiện tại trong save."));
+            return panel;
+        }
         var grouped = PlayerComparison.Attributes(player, other).GroupBy(r => r.Group).ToDictionary(g => g.Key, g => g.ToList());
         var cards = new List<(Control Card, int Weight)>();
         foreach (var name in PlayerComparison.CardOrder)

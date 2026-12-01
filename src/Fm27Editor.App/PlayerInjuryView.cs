@@ -29,6 +29,8 @@ public sealed partial class MainWindow
         var save = new Button { IsVisible = false, Content = Loc.S("Save changes"), IsEnabled = false, Classes = { "accent" } };
         var session = backend.Session;
         var existing = session.ReadInjuries(player);
+        var empty = ScreenLayout.Empty("Danh sách chấn thương trống", "Không có mục nào trong dữ liệu vừa đọc.");
+        empty.IsVisible = existing.Count == 0; panel.Children.Add(empty);
 
         // Every kind of injury, and an injury to build new ones from, are found in the background (a short scan of the game).
         var allPlayers = Players();
@@ -43,7 +45,7 @@ public sealed partial class MainWindow
         bool RowChanged(InjuryRow r) => r.Injury is not { } i
             || r.Minimum.Text != i.MinimumDays.ToString(Inv) || r.Extra.Text != i.ExtraDays.ToString(Inv) || Treatment(r.Boxes) != i.Treatment
             || r.Type.SelectedItem is InjuryType t && t.Id != i.TypeId;
-        void Changed() => save.IsEnabled = rows.Any(r => r.Removed || RowChanged(r));
+        void Changed() { save.IsEnabled = rows.Any(r => r.Removed || RowChanged(r)); empty.IsVisible = !rows.Any(r => !r.Removed); }
 
         InjuryRow BuildRow(PlayerInjury? injury)
         {

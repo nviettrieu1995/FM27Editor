@@ -2154,7 +2154,7 @@ public sealed class AttributeFilterDialog : Window
         int.TryParse(text?.Trim(), out int v) ? v : null;
     static long? ParseOptLong(string? text) => long.TryParse(text?.Trim(), out long value) ? value : null;
 
-    static IBrush RatingColor(int value) => Brush(value <= 5 ? "#64748B" : value <= 10 ? "#FACC15" : value <= 15 ? "#4ADE80" : "#38BDF8");
+    static IBrush RatingColor(int value) => MainWindow.RatingColor(value);
     static IBrush Brush(string color) => AppTheme.Brush(color);
     static FuncDataTemplate<string> TextItem(double width) =>
         new((text, _) => new TextBlock

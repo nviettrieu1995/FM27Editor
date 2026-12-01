@@ -59,7 +59,7 @@ public sealed partial class MainWindow : Window
         VerticalAlignment = VerticalAlignment.Center
     };
 
-    readonly TextBox search = new() { Watermark = Loc.S("Search player name or ID...") };
+    readonly TextBox search = new() { Watermark = "Tên, ID, CLB, quốc tịch… · thử: st u21 ca>140 arsenal" };
     readonly ComboBox sortCombo = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly Button sortDirButton = new() { Content = "↓", Width = 28, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center };
     readonly Button resetFiltersButton = new() { Content = Loc.S("Reset") };
@@ -157,7 +157,8 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
-        Title = "Football Manager 27 Editor";
+        Title = "FM27Editor-Shinryo";
+        HookOnboarding();
         Icon = new Avalonia.Controls.WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Fm27Editor/Assets/icon.png")));
         Width = 1100;
         Height = 820;
@@ -221,22 +222,23 @@ public sealed partial class MainWindow : Window
 
         var moduleRow = new Border
         {
-            Background = Brush("#11141E"),
+            Background = UiKit.SurfaceAlt,
             BorderBrush = UiKit.BorderSubtle,
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(10, 3),
-            Child = moduleBar,
+            Padding = new Thickness(0, 3, 10, 3),
+            Child = BuildModuleNavigation(),
         };
         DockPanel.SetDock(moduleRow, Dock.Top); root.Children.Add(moduleRow);
 
         var entityRow = BuildEntityRow();
         DockPanel.SetDock(entityRow, Dock.Top); root.Children.Add(entityRow);
 
-        var filterArea = BuildFilterPanel();
+        var filterArea = new StackPanel { Children = { new Border { Padding = new Thickness(14, 10, 14, 0), Child = ScreenLayout.Heading("Players") }, BuildFilterPanel() } };
         var allPlayersDock = new DockPanel { Background = UiKit.WindowBg };
         DockPanel.SetDock(filterArea, Dock.Top);
         allPlayersDock.Children.Add(filterArea);
-        allPlayersDock.Children.Add(grid);
+        var playerListArea = new Grid { Children = { grid, playerEmptyState } };
+        allPlayersDock.Children.Add(playerListArea);
         var playersHost = allPlayersDock;
 
         var bodyArea = new Grid();
@@ -249,6 +251,8 @@ public sealed partial class MainWindow : Window
         shell.Children.Add(BuildSearchOverlay());
         Content = shell;
         AddModuleTab("Players", playersHost, null);
+        AddModuleTab("Squad Builder", squadBuilderModule, null);
+        AddModuleTab("Tactics Rating", tacticsRatingModule, null);
 
         modules.ItemsSource = Modules.Registered;
         modules.DisplayMemberBinding = new Binding("Title");
@@ -326,7 +330,7 @@ public sealed partial class MainWindow : Window
 
     void InitializeFilterControls()
     {
-        Loc.BindWatermark(search, "Search player name or ID...");
+        Loc.BindWatermark(search, "Tên, ID, CLB, quốc tịch… · thử: st u21 ca>140 arsenal");
         Loc.BindContent(resetFiltersButton, "Reset");
         Loc.BindContent(clearAttrButton, "Clear");
 
@@ -641,13 +645,17 @@ public sealed partial class MainWindow : Window
         Loc.BindToolTip(genderFilter, "Gender filter");
         var row1 = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,104,180"),
+            ColumnDefinitions = new ColumnDefinitions("*,104,180,Auto,Auto"),
             ColumnSpacing = 8,
         };
+        var quickRow = BuildQuickFilterRow(out var advanced, out var reset);
         Grid.SetColumn(search, 0); row1.Children.Add(search);
         Grid.SetColumn(genderFilter, 1); row1.Children.Add(genderFilter);
         Grid.SetColumn(quickPresetCombo, 2); row1.Children.Add(quickPresetCombo);
+        Grid.SetColumn(advanced, 3); row1.Children.Add(advanced);
+        Grid.SetColumn(reset, 4); row1.Children.Add(reset);
         stack.Children.Add(row1);
+        stack.Children.Add(quickRow);
 
         stack.Children.Add(attrChipsPanel);
 
@@ -685,6 +693,7 @@ public sealed partial class MainWindow : Window
 
     void RenderAttrChips()
     {
+        SyncQuickFilters();
         attrChipsPanel.Children.Clear();
 
         void AddChip(string text, Action onRemove)
@@ -1133,6 +1142,22 @@ public sealed partial class MainWindow : Window
             ExcludeWomenClubs = SelectedPlayerGender() == Fm27Editor.Core.Offsets.Gender.Men,
     };
 
+    /// <summary>The panel filters with the search box's shortcuts merged in (tighter bound wins, positions added).</summary>
+    PlayerFilter BuildEffectiveFilter()
+    {
+        var filter = BuildCurrentFilter();
+        var query = PlayerQuery.Parse(search.Text);
+        if (!query.HasShortcuts) return filter;
+        return filter with
+        {
+            NameQuery = query.Text,
+            MinAge = PlayerQuery.Lower(filter.MinAge, query.MinAge), MaxAge = PlayerQuery.Upper(filter.MaxAge, query.MaxAge),
+            MinCa = PlayerQuery.Lower(filter.MinCa, query.MinCa), MaxCa = PlayerQuery.Upper(filter.MaxCa, query.MaxCa),
+            MinPa = PlayerQuery.Lower(filter.MinPa, query.MinPa), MaxPa = PlayerQuery.Upper(filter.MaxPa, query.MaxPa),
+            Positions = filter.Positions.Concat(query.Positions).Distinct().ToArray(),
+        };
+    }
+
     /// <summary>Contract Type, Agreed Playing Time and clause filters need live contract reads; the rest is snapshot.</summary>
     static bool NeedsContractDetailSearch(PlayerFilter filter) =>
         filter.ContractType is not null || filter.AgreedPlayingTime is not null || filter.Clauses.Count > 0;
@@ -1161,7 +1186,7 @@ public sealed partial class MainWindow : Window
         IReadOnlyList<object>? result;
         if (module is PlayersModule pm)
         {
-            var filter = BuildCurrentFilter();
+            var filter = BuildEffectiveFilter();
             var sortOpt = sortCombo.SelectedItem as SortOption;
             var sort = new PlayerSortSpec(
                 sortOpt?.Key ?? PlayerSortKey.CurrentAbility,
@@ -1209,6 +1234,10 @@ public sealed partial class MainWindow : Window
         var prevSelectedAddress = selected?.Address;
         updating = true;
         grid.ItemsSource = result;
+        playerEmptyState.IsVisible = result.Count == 0;
+        playerEmptyState.Content = rows.Count == 0
+            ? ScreenLayout.Empty("Chưa có dữ liệu cầu thủ", "Bấm Tải dữ liệu Game sau khi mở save trong FM.")
+            : ScreenLayout.Empty("Không có cầu thủ phù hợp", "Thử tên khác hoặc xóa các bộ lọc đang áp dụng.");
         exportCsvButton.IsEnabled = exportJsonButton.IsEnabled = module is PlayersModule;
         PlayerRecord? nextSelection = null;
         if (prevSelectedAddress is { } addr)
@@ -1288,6 +1317,7 @@ public sealed partial class MainWindow : Window
 
     void RenderEditor()
     {
+        if (collectingPlayerSave) { playerRenderRequested = anyPlayerRender = true; return; }
         editor.Children.Clear();
         playerRcaValue = null;
         informationDirty = null;
@@ -1318,9 +1348,13 @@ public sealed partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Right,
             MinWidth = 34,
         };
-        var rcaBox = UiKit.StatBox("RCA", playerRcaValue);
+        var rcaBox = ConceptUi.Metric("RCA", playerRcaValue);
         ToolTip.SetTip(rcaBox, Loc.S("Recommended Current Ability"));
         commands.Children.Add(rcaBox);
+        var makeWonderkid = new Button { Content = "Tạo chỉ số", IsEnabled = backend.State.Status == ConnectionStatus.Connected && backend.Session.CanWrite };
+        ToolTip.SetTip(makeWonderkid, "Random chỉ số theo thiết lập hoặc giống huyền thoại, ở tab Năng lực & Thuộc tính.");
+        makeWonderkid.Click += (_, _) => NavigatePlayerSection("Make Wonderkid");
+        commands.Children.Add(makeWonderkid);
 
         foreach (var field in PlayerFields.All.Where(f => f.Group == "Ability"))
         {
@@ -1332,7 +1366,7 @@ public sealed partial class MainWindow : Window
                 Classes = { "borderless" },
                 HorizontalContentAlignment = HorizontalAlignment.Right,
                 VerticalContentAlignment = VerticalAlignment.Center,
-                Foreground = Brush(field.Id == "CurrentAbility" ? "#38BDF8" : "#C084FC"),
+                Foreground = Brush(ConceptUi.MetricTone(field.Id == "CA" ? "CA" : "PA").Accent),
             };
             ability.ValueChanged += (_, e) =>
             {
@@ -1340,7 +1374,9 @@ public sealed partial class MainWindow : Window
                 draft.Stage(field, (int)e.NewValue.Value);
                 UpdateScalarDraftState(player);
             };
-            commands.Children.Add(UiKit.StatBox(Loc.S(field.Label), ability));
+            var abilityBox = ConceptUi.Metric(field.Id == "CA" ? "CA" : "PA", ability);
+            ToolTip.SetTip(abilityBox, Loc.S(field.Label));
+            commands.Children.Add(abilityBox);
         }
         if (LegacyScoutingAvailability.Enabled)
         {
@@ -1358,11 +1394,16 @@ public sealed partial class MainWindow : Window
         }
 
         saveButton = new Button { IsVisible = false, Content = Loc.S("Save changes"), IsEnabled = draft.Count > 0, Classes = { "accent" }, Margin = new Thickness(4, 0, 0, 0) };
-        saveButton.Click += (_, _) => SavePlayerChanges(player);
+        saveButton.Click += (_, _) => primaryPlayerSaveSucceeded = SavePlayerChanges(player);
 
         var badges = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (player.PositionSummary.Length > 0)
+            badges.Children.Add(UiKit.MetaText(player.PositionSummary, highlight: true));
         if (player.Id is { } pid)
+        {
+            if (badges.Children.Count > 0) badges.Children.Add(UiKit.MetaDot());
             badges.Children.Add(UiKit.MetaText($"ID {pid}"));
+        }
 
         if (player.Club is { } club && !string.IsNullOrEmpty(player.ClubName))
         {
@@ -1415,9 +1456,9 @@ public sealed partial class MainWindow : Window
             badges.Children.Add(UiKit.MetaText(Loc.S("Women"), highlight: true));
         }
 
-        commands.Children.Insert(0, new FavoriteStar(player.Id));
-        var portrait = graphics.Image("person", player.Id, 72);
-        var identityHeader = UiKit.EntityBanner(player.DisplayName, badges, commands.Children.Count > 0 ? commands : null, portrait);
+        commands.Children.Remove(makeWonderkid); commands.Children.Add(makeWonderkid);
+        var portrait = graphics.Image("person", player.Id, 94);
+        var identityHeader = ConceptPlayerHeader(player, badges, commands, portrait);
         if (playerTab is not null)
         {
             playerTab.Player = player;
@@ -1428,7 +1469,8 @@ public sealed partial class MainWindow : Window
         else editor.Children.Add(identityHeader);
 
         if (draft.Count > 0) status.Text = Loc.F("{0} unsaved change(s)", draft.Count);
-        int changeCount = draft.Count + (playerScalarDrafts.TryGetValue(player.Address, out var scalarsForCount) ? scalarsForCount.Count : 0);
+        int changeCount = draft.Count + (playerScalarDrafts.TryGetValue(player.Address, out var scalarsForCount) ? scalarsForCount.Count : 0)
+            + (player.Id is { } noteId && noteDrafts.ContainsKey(noteId) ? 1 : 0);
         bool contractPending = contractDrafts.Any(c => c.Value.Player.Address == player.Address && c.Value.Changes.Count > 0);
         SetActiveTabDirty(changeCount > 0 || contractPending);
         // Stars of the page's own edits: kept while their drafts exist, dropped once saved or discarded.
@@ -1439,9 +1481,14 @@ public sealed partial class MainWindow : Window
         }
         PublishSections(player);
 
-        var sections = new List<SectionHost.Section>
-        {
-            new("Information", "Information", () => InformationSection(player)),
+        string? requestedInformation = pendingSection;
+        var nativeSections = new List<SectionHost.Section>();
+        nativeSections.AddRange([
+            new("Information", "Information", () => InformationWorkspace(player, draft, requestedInformation, key => nativeSections.FirstOrDefault(s => s.Key == key)?.Body)),
+            new("Make Wonderkid", "Make Wonderkid", () => WonderkidPanel(player, draft)),
+            new("Scout Report", "Báo cáo tuyển trạch", () => ScoutReportPanel(player, draft)),
+            new("Development Forecast", "Dự báo tiềm năng", () => DevelopmentForecastPanel(player, draft)),
+            new("Potential Scout", "Potential Scout", () => PotentialScoutPanel(player)),
             new("Positions", "Positions", () => CreatePitch(player, draft)),
             new("Career Plans", "Career Plans", () => CareerPlansPanel(player)),
             new("Move to club", "Move to club", () => MovePanel(player)),
@@ -1449,14 +1496,14 @@ public sealed partial class MainWindow : Window
             new("Work Permit", "Work Permit", () => WorkPermitPanel(player)),
             new("Promises", "Promises", () => PromisesPanel(player)),
             new("Unavailability", "Unavailability", () => UnavailabilityPanel(player)),
-        };
-        sections.Insert(1, new("Role Scores", "Role Scores", () => RoleScoresPanel(draft)));
+        ]);
+        nativeSections.Insert(1, new("Role Scores", "Role Scores", () => RoleScoresPanel(draft)));
         // Like FMRTE, Future Transfer appears only for players with an agreed future move.
         if (HasFutureTransfer(player))
-            sections.Add(new("Future Transfer", "Future Transfer", () => FutureTransferPanel(player)!));
+            nativeSections.Add(new("Future Transfer", "Future Transfer", () => FutureTransferPanel(player)!));
         if (HasTransferProposals(player))
-            sections.Add(new("Transfer Proposals", "Transfer Proposals", () => ProposalsPanel(player)));
-        sections.AddRange(
+            nativeSections.Add(new("Transfer Proposals", "Transfer Proposals", () => ProposalsPanel(player)));
+        nativeSections.AddRange(
         [
             new("Injury", "Injury", () => InjuryPanel(player)),
             new("Contract", "Contract", () => ContractTabs(player)),
@@ -1472,12 +1519,13 @@ public sealed partial class MainWindow : Window
             isSquadMode: false,
             getSquadPlayers: null,
             onStatus: msg => status.Text = msg);
-        var sectionHost = SectionHost.Build("player", sections, pendingSection,
-            key => actions.IsVisible = key == "Information", playerTab?.Rail, this);
+        nativeSections.Add(new("Actions", "Công cụ", actions));
+        var sections = GroupPlayerSections(nativeSections, pendingSection);
+        var sectionHost = SectionHost.Build("player", sections, pendingSection is null ? null : PlayerGroupKey(pendingSection),
+            null, playerTab?.Rail, this);
         pendingSection = null;
         PublishSections(player);
-        var bodyGrid = ToolGrid.WithTools(sectionHost, actions);
-        editor.Children.Add(bodyGrid);
+        editor.Children.Add(sectionHost);
         HookPlayerActions(player);
     }
 
@@ -1494,7 +1542,7 @@ public sealed partial class MainWindow : Window
             rowsPanel.Children.Add(new Border
             {
                 Background = rowIndex++ % 2 == 1 ? UiKit.SurfaceZebra : Brushes.Transparent,
-                Padding = new Thickness(6, 2, 5, 2),
+                Padding = new Thickness(12, 3, 10, 3),
                 Child = row
             });
         return UiKit.Card(title, rowsPanel, customTitle: customHeader, rightHeader: rightHeader);
@@ -1510,9 +1558,10 @@ public sealed partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 0, 5, 0),
+            Margin = new Thickness(0),
         };
         if (!string.IsNullOrEmpty(label)) ToolTip.SetTip(text, label);
+        value.Margin = new Thickness(Math.Max(5, value.Margin.Left), value.Margin.Top, value.Margin.Right, value.Margin.Bottom);
         DockPanel.SetDock(value, Dock.Right);
         line.Children.Add(value);
         line.Children.Add(text);
@@ -1529,9 +1578,9 @@ public sealed partial class MainWindow : Window
         rating.Text = value.ToString(Inv);
         void Colour(int ratingValue)
         {
-            rating.Foreground = RatingColor(ratingValue);
-            rating.Background = RatingBg(ratingValue);
-            rating.BorderBrush = RatingBorder(ratingValue);
+            rating.Foreground = RatingFillText;
+            rating.Background = RatingFill(ratingValue);
+            rating.BorderBrush = RatingFill(ratingValue);
         }
         void Apply(int ratingValue)
         {
@@ -1930,10 +1979,10 @@ public sealed partial class MainWindow : Window
         return line;
     }
 
-    void SavePlayerChanges(PlayerRecord player)
+    bool SavePlayerChanges(PlayerRecord player)
     {
         bool hadInformationChanges = informationDirty?.Invoke() == true;
-        if (hadInformationChanges && saveInformation?.Invoke() != true) return;
+        if (hadInformationChanges && saveInformation?.Invoke() != true) return false;
         if (playerScalarDrafts.TryGetValue(player.Address, out var scalars) && scalars.Count > 0)
         {
             foreach (var (field, (expected, value)) in scalars.ToArray())
@@ -1954,13 +2003,13 @@ public sealed partial class MainWindow : Window
                     }
                     else UpdateScalarDraftState(player);
                     status.Text = Loc.F("Some changes may have been saved. Failed to save {0}: {1}", Loc.S(field.ToString()), ex.Message);
-                    return;
+                    return false;
                 }
             }
             playerScalarDrafts.Remove(player.Address);
         }
         string? legendName = drafts.GetValueOrDefault(player.Address)?.Legend?.Name;
-        if (!SaveDraft()) return;
+        if (!SaveDraft()) return false;
         if (legendName is null && backend.Players.Reload(player.Address) is { } fresh)
         {
             fresh.GameDate = backend.GameDate;
@@ -1970,6 +2019,7 @@ public sealed partial class MainWindow : Window
         RenderEditor();
         status.Text = legendName is null ? Loc.S("Changes saved. Continue in FM to see updates.")
             : Loc.F("Applied {0}. Continue in FM to see updates.", legendName);
+        return true;
     }
 
     bool SaveDraft()
@@ -1989,7 +2039,21 @@ public sealed partial class MainWindow : Window
                     if (fresh.Raw(attribute) != draft.Original.Raw(attribute)) backend.AcceptFrozenEdit(fresh, attribute.ToString());
                 selected = fresh;
             }
-            else selected = draft.Save(backend.Edits);
+            else
+            {
+                using var group = backend.Edits.Group("Player", selected.DisplayName, "Player draft",
+                    PlayerChangeLabels.For(backend.Session.Profile, address, draft.Original.VtableRva));
+                var session = backend.Session;
+                var traits = new PreferredMovesAccess(session.Memory, session.Profile, session.Game.ModuleBase);
+                if (draft.WonderkidTraits is { } expected && traits.Read(draft.Original) != expected.Expected)
+                    throw new StaleObjectException("Preferred moves changed; reload the player before saving.");
+                selected = draft.Save(backend.Edits);
+                if (draft.WonderkidTraits is not null)
+                {
+                    backend.Edits.Execute("Player", selected.DisplayName, "Wonderkid traits", () => draft.SaveWonderkidTraits(traits));
+                    selected = backend.Players.Reload(address) ?? throw new StaleObjectException("Player no longer exists");
+                }
+            }
             selected.GameDate = backend.GameDate;
             drafts.Remove(address);
             ReplaceRow(selected);
@@ -2058,9 +2122,12 @@ public sealed partial class MainWindow : Window
         if (futureGrid?.IsVisible == true) RefreshFutureTransfers();
     }
 
-    internal static IBrush RatingColor(int value) => Brush(value <= 5 ? "#64748B" : value <= 10 ? "#FACC15" : value <= 15 ? "#4ADE80" : "#38BDF8");
-    internal static IBrush RatingBg(int value) => Brush(value <= 5 ? "#0E1119" : value <= 10 ? "#181611" : value <= 15 ? "#0E1B18" : "#0D1A26");
-    internal static IBrush RatingBorder(int value) => Brush(value <= 5 ? "#23293B" : value <= 10 ? "#3B341B" : value <= 15 ? "#1D3B2F" : "#1C3B57");
+    internal static IBrush RatingColor(int value) => Brush(value <= 5 ? "#64748B" : value <= 10 ? "#FACC15" : value <= 15 ? "#38BDF8" : "#4ADE80");
+    internal static IBrush RatingBg(int value) => Brush(value <= 5 ? "#0E1119" : value <= 10 ? "#181611" : value <= 15 ? "#0D1A26" : "#0E1B18");
+    internal static IBrush RatingBorder(int value) => Brush(value <= 5 ? "#23293B" : value <= 10 ? "#3B341B" : value <= 15 ? "#1C3B57" : "#1D3B2F");
+    /// <summary>Solid pill behind a 1–20 value; its text is <see cref="RatingFillText"/>.</summary>
+    internal static IBrush RatingFill(int value) => Brush(value <= 5 ? "#3A4558" : value <= 10 ? "#8C7408" : value <= 15 ? "#0E5E9C" : "#13863A");
+    internal static IBrush RatingFillText => Brush("#F8FAFC");
     static IBrush PositionColor(int value) => Brush(value <= 5 ? "#334155" : value <= 10 ? "#F59E0B" : value <= 15 ? "#EAB308" : "#84CC16");
     static IBrush Brush(string color) => AppTheme.Brush(color);
 }
