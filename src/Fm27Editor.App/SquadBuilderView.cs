@@ -89,8 +89,8 @@ public sealed partial class MainWindow
         root.Children.Add(ScreenLayout.Heading("Squad Builder", Loc.T("Pick a reference tactic, click a position on the pitch, then compare candidates from the save.", "Chọn chiến thuật tham khảo, bấm một vị trí trên sân rồi so các ứng viên trong save.")));
         root.Children.Add(QuickGuide("squad-builder", Loc.T("How to use Squad Builder", "Cách dùng Xếp đội hình"),
             Loc.T("Load your FM tactic (.fmf) or pick a formation and style by hand.", "Tải chiến thuật FM (.fmf) của bạn, hoặc tự chọn sơ đồ và lối đá."),
-            Loc.T("Press My team (or type a club) to fill the pitch with that squad.", "Bấm Đội của tôi (hoặc gõ tên CLB) để xếp cầu thủ của đội đó lên sân."),
-            Loc.T("Press Auto-pick for the strongest XI, or click a position to see the best candidates.", "Bấm Tự xếp để có đội hình mạnh nhất, hoặc bấm một vị trí để xem ứng viên phù hợp."),
+            Loc.T("Optional: press My team (or type a club) to work with that squad. Skip it to pick freely from every player in the save.", "Không bắt buộc: bấm Đội của tôi (hoặc gõ tên CLB) để dùng cầu thủ của đội đó. Bỏ qua bước này nếu muốn chọn tự do từ mọi cầu thủ trong save."),
+            Loc.T("Click a position to see the best candidates (pool: All loaded data = any player). With a team chosen, Auto-pick builds its strongest XI.", "Bấm một vị trí để xem ứng viên phù hợp (Nguồn ứng viên: Toàn bộ dữ liệu đã tải = mọi cầu thủ). Nếu đã chọn đội, bấm Tự xếp để có đội hình mạnh nhất."),
             Loc.T("Pick a candidate, read the analysis, then Put in position to try them.", "Chọn ứng viên, xem phân tích rồi bấm Xếp vào vị trí để thử.")));
         var settings = new StackPanel { Spacing = 8 };
         var workspace = new Grid { Name = "ScoutWorkspace", ColumnDefinitions = new ColumnDefinitions("240,*"), ColumnSpacing = 14, RowSpacing = 14 };
@@ -190,7 +190,7 @@ public sealed partial class MainWindow
         settings.Children.Add(Field(Loc.T("Tactic source", "Nguồn chiến thuật"), source));
         settings.Children.Add(Field(Loc.T("Formation", "Sơ đồ"), formation));
         settings.Children.Add(Field(Loc.T("Style", "Lối đá"), style));
-        settings.Children.Add(Section(Loc.T("2. TEAM", "2. ĐỘI BÓNG")));
+        settings.Children.Add(Section(Loc.T("2. TEAM (OPTIONAL)", "2. ĐỘI BÓNG (KHÔNG BẮT BUỘC)")));
         settings.Children.Add(mine);
         settings.Children.Add(Field(Loc.T("…or another club", "…hoặc CLB khác"), clubSearch));
         settings.Children.Add(read); settings.Children.Add(live);
