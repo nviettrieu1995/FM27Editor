@@ -36,6 +36,9 @@ public class LiveScreenshotTests
             var backend = (EditorBackend)typeof(MainWindow).GetField("backend", Private)!.GetValue(main)!;
             typeof(EditorBackend).GetField("session", Private)!.SetValue(backend, session);
             typeof(EditorBackend).GetProperty("State")!.SetValue(backend, new ConnectionState(ConnectionStatus.Connected, "Connected (read-only)"));
+            var loaded = new LoadedGameData(session);
+            typeof(LoadedGameData).GetProperty("Staff", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!.SetValue(loaded, session.Staff.LoadAll());
+            typeof(EditorBackend).GetProperty("Data", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!.SetValue(backend, loaded);
             // Use the app's own filter path so the empty-state overlay and status are updated like a real load.
             var filtering = (Task)typeof(MainWindow).GetMethod("FilterInternal", Private)!.Invoke(main, [false, true])!;
             while (!filtering.IsCompleted) AvaloniaTestThread.RunJobs();
@@ -69,6 +72,12 @@ public class LiveScreenshotTests
                     { clubBox.Text = "Milan"; clubBox.SelectedItem = (clubBox.ItemsSource ?? Array.Empty<object>()).Cast<object>().FirstOrDefault(o => o.ToString() == "Milan"); AvaloniaTestThread.RunJobs(); }
                     autoPick.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Shot("08b-squad-builder-filled.png"); }
                 show.Invoke(main, ["Tactics Rating"]); Shot("09-tactics-rating.png");
+                {
+                    var ratingBoxes = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main).OfType<AutoCompleteBox>().Where(b => b.IsEffectivelyVisible).ToArray();
+                    foreach (var (box, name) in ratingBoxes.TakeLast(2).Zip(new[] { "Milan", "Real Madrid" }))
+                    { box.Text = name; box.SelectedItem = (box.ItemsSource ?? Array.Empty<object>()).Cast<object>().FirstOrDefault(o => o.ToString() == name); AvaloniaTestThread.RunJobs(); }
+                    Shot("09b-tactics-rating-rival.png");
+                }
                 if (Environment.GetEnvironmentVariable("FM27_QA_ALL") == "1")
                 {
                     var roots = (System.Collections.IDictionary)typeof(MainWindow).GetField("moduleRoots", Private)!.GetValue(main)!;

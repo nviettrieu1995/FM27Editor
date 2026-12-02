@@ -181,6 +181,8 @@ public class LiveDataQaTests
             var name = Fm27Editor.Core.Staff.StaffFormations.Codes.FirstOrDefault(c => c.Code == codes[0]).Name;
             Console.WriteLine($"{clubName}: {coach.DisplayName} preferred={name} -> {(name is null ? "?" : ScoutFormations.FromFmName(name)?.Formation.Name)}");
             Assert.NotNull(name);
+            var read = Fm27Editor.Core.Staff.CoachTactics.Infer(coach, session.StaffTendencies.Read(coach));
+            Console.WriteLine($"  style={read.Style}; " + string.Join("; ", read.Instructions.Select(i => $"{i.En} {i.Strength}")) + " | roles: " + string.Join("; ", read.Roles.Select(r => r.En)));
             Assert.NotNull(ScoutFormations.FromFmName(name!));
         }
     }
