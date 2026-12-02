@@ -16,6 +16,27 @@ public sealed partial class MainWindow
         var dir = Path.Combine(docs, "Sports Interactive", "Football Manager 27", "tactics");
         return Directory.Exists(dir) ? dir : null;
     }
+    /// <summary>Opens FM27's tactics folder for a .fmf file and guesses its formation from the file name (the payload is not decoded).</summary>
+    async Task<(ScoutFormation? Formation, string Message)?> PickFmfTacticAsync(Control owner)
+    {
+        var provider = TopLevel.GetTopLevel(owner)?.StorageProvider ?? StorageProvider;
+        var options = new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = Loc.T("Load FM tactic", "Tải chiến thuật FM"), AllowMultiple = false,
+            FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType("FM tactic") { Patterns = ["*.fmf"] }],
+        };
+        if (FmTacticsFolder() is { } dir) options.SuggestedStartLocation = await provider.TryGetFolderFromPathAsync(new Uri(dir));
+        var files = await provider.OpenFilePickerAsync(options);
+        if (files.Count == 0) return null;
+        string fileName = files[0].Name, stem = Path.GetFileNameWithoutExtension(fileName);
+        var found = ScoutFormations.FromFileName(fileName);
+        return (found, found is not null
+            ? Loc.T($"Loaded \"{stem}\": formation {found.Name} (read from the file name). Roles inside .fmf can't be decoded yet, so default roles are used.",
+                    $"Đã tải \"{stem}\": sơ đồ {found.Name} (đọc từ tên file). Vai trò trong file .fmf chưa giải mã được nên tạm dùng vai trò mặc định.")
+            : Loc.T($"\"{fileName}\": no supported formation in the file name. Pick the formation manually.",
+                    $"\"{fileName}\": tên file không có sơ đồ được hỗ trợ. Hãy chọn sơ đồ bằng tay."));
+    }
+
     sealed record ScoutCandidate(PlayerRecord Player, ScoutRating Rating, string Name, string Grade, string Score, string CA, string PA, string Age);
     sealed record ScoutClub(string Name, PlayerRecord Representative) { public override string ToString() => Name; }
 
@@ -122,24 +143,9 @@ public sealed partial class MainWindow
         {
             try
             {
-                var provider = TopLevel.GetTopLevel(loadTactic)?.StorageProvider ?? StorageProvider;
-                var options = new Avalonia.Platform.Storage.FilePickerOpenOptions
-                {
-                    Title = Loc.T("Load FM tactic", "Tải chiến thuật FM"), AllowMultiple = false,
-                    FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType("FM tactic") { Patterns = ["*.fmf"] }],
-                };
-                if (FmTacticsFolder() is { } dir) options.SuggestedStartLocation = await provider.TryGetFolderFromPathAsync(new Uri(dir));
-                var files = await provider.OpenFilePickerAsync(options);
-                if (files.Count == 0) return;
-                string fileName = files[0].Name;
-                var found = ScoutFormations.FromFileName(fileName);
-                if (found is not null) formation.SelectedItem = found.Name;
-                loadStatus.IsVisible = true;
-                loadStatus.Text = found is not null
-                    ? Loc.T($"Loaded \"{Path.GetFileNameWithoutExtension(fileName)}\": formation {found.Name} (read from the file name). Roles inside .fmf can't be decoded yet, so default roles are used.",
-                            $"Đã tải \"{Path.GetFileNameWithoutExtension(fileName)}\": sơ đồ {found.Name} (đọc từ tên file). Vai trò trong file .fmf chưa giải mã được nên tạm dùng vai trò mặc định.")
-                    : Loc.T($"\"{fileName}\": no supported formation in the file name. Pick the formation manually.",
-                            $"\"{fileName}\": tên file không có sơ đồ được hỗ trợ. Hãy chọn sơ đồ bằng tay.");
+                if (await PickFmfTacticAsync(loadTactic) is not { } picked) return;
+                if (picked.Formation is not null) formation.SelectedItem = picked.Formation.Name;
+                loadStatus.IsVisible = true; loadStatus.Text = picked.Message;
             }
             catch (Exception ex) { loadStatus.IsVisible = true; loadStatus.Text = UserMessage.For(ex); }
         };

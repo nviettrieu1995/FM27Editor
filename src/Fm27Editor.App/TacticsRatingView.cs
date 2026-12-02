@@ -71,6 +71,7 @@ public sealed partial class MainWindow
         var clubs = all.GroupBy(p => p.Club!.Address).Select(g => new ScoutClub(g.First().ClubName, g.First())).OrderBy(c => c.Name).ToArray();
         var squads = all.GroupBy(p => p.Club!.Address).ToDictionary(g => g.Key, g => (IReadOnlyList<PlayerRecord>)g.ToArray());
 
+        Control? communityHost = null;
         (Control Panel, Func<ScoutClub?> Club, Func<ScoutFormation> Formation, Func<TacticalStyle> Style, Action<Action> OnChange, Action<string, TacticalStyle> Set) Side(bool own)
         {
             var club = new AutoCompleteBox { ItemsSource = clubs, Watermark = Loc.T("Type a club name…", "Gõ tên CLB…"), FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 1, MinWidth = 240 };
@@ -79,6 +80,26 @@ public sealed partial class MainWindow
             style.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<TacticalStyle>((s, _) => new TextBlock { Text = StyleName(s) });
             var panel = new StackPanel { Spacing = 6, Children = {
                 new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { ScoutField("CLB", club), ScoutField(Loc.T("Formation", "Sơ đồ"), formation), ScoutField(Loc.T("Style", "Lối đá"), style) } } } };
+            var loadStatus = ScoutText(""); loadStatus.IsVisible = false;
+            var loadTactic = new Button { Content = Loc.T("Load tactic (.fmf)…", "Tải chiến thuật (.fmf)…"), MinHeight = 32 };
+            loadTactic.Click += async (_, _) =>
+            {
+                try
+                {
+                    if (await PickFmfTacticAsync(loadTactic) is not { } picked) return;
+                    if (picked.Formation is not null) formation.SelectedItem = picked.Formation.Name;
+                    loadStatus.IsVisible = true; loadStatus.Text = picked.Message;
+                }
+                catch (Exception ex) { loadStatus.IsVisible = true; loadStatus.Text = UserMessage.For(ex); }
+            };
+            var tacticButtons = new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { loadTactic } };
+            if (own)
+            {
+                var browse = new Button { Content = Loc.T("Community library…", "Thư viện cộng đồng…"), MinHeight = 32 };
+                browse.Click += (_, _) => communityHost?.BringIntoView();
+                tacticButtons.Children.Add(browse);
+            }
+            panel.Children.Add(tacticButtons); panel.Children.Add(loadStatus);
             if (own)
             {
                 var status = ScoutText("");
@@ -97,7 +118,7 @@ public sealed partial class MainWindow
                     catch (Exception ex) { status.Text = UserMessage.For(ex); }
                     finally { mineButton.IsEnabled = true; }
                 };
-                panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { mineButton, status } });
+                panel.Children.Insert(1, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { mineButton, status } });
             }
             return (panel, () => club.SelectedItem as ScoutClub, () => ScoutFormations.All.Single(f => f.Name == (string)formation.SelectedItem!), () => (TacticalStyle)style.SelectedItem!,
                 changed => { club.SelectionChanged += (_, _) => changed(); formation.SelectionChanged += (_, _) => changed(); style.SelectionChanged += (_, _) => changed(); },
@@ -213,16 +234,17 @@ public sealed partial class MainWindow
             } };
         }
         mine.OnChange(Render); rival.OnChange(Render);
+        var communityPanel = CommunityTacticsPanel((formation, style) => mine.Set(formation, style)); communityHost = communityPanel;
         Render();
         return new StackPanel { Spacing = 14, Margin = new Thickness(0, 10), Children = {
             ScreenLayout.Heading("Tactics Rating", Loc.T("Rate a lineup by formation and style, against a rival or any team in the save.", "Chấm điểm đội hình theo sơ đồ và lối đá, so với đối thủ hay bất kỳ đội nào trong save.")),
             QuickGuide("tactics-rating", Loc.T("How to use Tactics Rating", "Cách dùng Đánh giá chiến thuật"),
-                Loc.T("Your team: press My team, then pick the formation and style you use in FM.", "Đội của bạn: bấm Đội của tôi, rồi chọn sơ đồ và lối đá bạn đang dùng trong FM."),
-                Loc.T("Opponent: type the next opponent (or any club) and its formation and style.", "Đội so sánh: gõ tên đối thủ sắp gặp (hoặc CLB bất kỳ), chọn sơ đồ và lối đá của họ."),
+                Loc.T("Your team: press My team, then load your tactic (.fmf), take one from the Community library, or pick formation and style by hand.", "Đội của bạn: bấm Đội của tôi, rồi tải chiến thuật (.fmf), lấy từ Thư viện cộng đồng, hoặc tự chọn sơ đồ và lối đá."),
+                Loc.T("Opponent: type the next opponent (or any club), then load a tactic file or pick its formation and style.", "Đội so sánh: gõ tên đối thủ sắp gặp (hoặc CLB bất kỳ), rồi tải file chiến thuật hoặc chọn sơ đồ và lối đá của họ."),
                 Loc.T("Read the line-by-line comparison and the verdict below.", "Xem điểm so từng tuyến và phần nhận định bên dưới."),
                 Loc.T("Check “Formations/Styles that suit your team best” to find a better setup.", "Xem mục “Sơ đồ/Lối đá hợp nhất với đội của bạn” để tìm cách xếp tốt hơn.")),
             new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 380, Gap = 14, Children = { ConceptUi.Card(Loc.T("Your team", "Đội của bạn"), ScreenLayout.Inset(mine.Panel)), ConceptUi.Card(Loc.T("Opponent", "Đội so sánh"), ScreenLayout.Inset(rival.Panel)) } },
             result,
-            CommunityTacticsPanel((formation, style) => mine.Set(formation, style)) } };
+            communityPanel } };
     }
 }
