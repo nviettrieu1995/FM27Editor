@@ -136,14 +136,14 @@ public sealed partial class MainWindow
             catch (Exception ex) { Say(UserMessage.For(ex)); }
             finally { mineButton.IsEnabled = true; }
         };
-        var step1 = StepCard(1, Loc.T("Pick your team", "Chọn đội của bạn"), Loc.T("The squad whose players get rated.", "Đội có cầu thủ sẽ được chấm điểm."),
+        var step1 = StepCard(2, Loc.T("Pick your team", "Chọn đội của bạn"), Loc.T("The squad whose players get rated.", "Đội có cầu thủ sẽ được chấm điểm."),
             new StackPanel { Spacing = 8, Children = {
                 new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { mineButton, Or(), mine.Club } }, mineStatus } });
 
         // Step 2 — which tactic.
         var tacticStatus = ScoutText(""); tacticStatus.IsVisible = false;
         var browse = new Button { Content = Loc.T("Community library", "Thư viện cộng đồng"), MinHeight = 32 };
-        var step2 = StepCard(2, Loc.T("Pick the tactic", "Chọn chiến thuật"), Loc.T("Load your .fmf, take one from the community, or set it by hand.", "Tải file .fmf của bạn, lấy từ cộng đồng, hoặc tự chọn."),
+        var step2 = StepCard(1, Loc.T("Pick the tactic", "Chọn chiến thuật"), Loc.T("Load your .fmf, take one from the community, or set it by hand.", "Tải file .fmf của bạn, lấy từ cộng đồng, hoặc tự chọn."),
             new StackPanel { Spacing = 8, Children = {
                 new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { LoadFmfButton(mine.Formation, tacticStatus), browse } },
                 new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { ScoutField(Loc.T("Formation", "Sơ đồ"), mine.Formation), ScoutField(Loc.T("Style", "Lối đá"), mine.Style) } },
@@ -272,7 +272,7 @@ public sealed partial class MainWindow
         void Render()
         {
             int version = ++renderVersion;
-            if (mine.GetClub() is not { } ownClub) { result.Content = ScreenLayout.Empty(Loc.T("Pick your team", "Chọn đội của bạn"), Loc.T("Type a club name or press My team, then pick a formation and style to get a rating.", "Gõ tên CLB hoặc bấm Đội của tôi, rồi chọn sơ đồ và lối đá để chấm điểm.")); return; }
+            if (mine.GetClub() is not { } ownClub) { result.Content = ScreenLayout.Empty(Loc.T("Pick your team", "Chọn đội của bạn"), Loc.T("Pick a tactic in step 1, then your team in step 2 to get a rating.", "Chọn chiến thuật ở bước 1, rồi chọn đội ở bước 2 để chấm điểm.")); return; }
             var ownSquad = squads[ownClub.Representative.Club!.Address];
             var own = RateTactics(ownSquad, mine.GetFormation(), mine.GetStyle());
             var rivalClub = rival.GetClub();
@@ -434,8 +434,8 @@ public sealed partial class MainWindow
         };
         Render();
         var steps = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 12 };
-        steps.Children.Add(step1.Step);
-        Grid.SetColumn(step2.Step, 1); steps.Children.Add(step2.Step);
+        steps.Children.Add(step2.Step);
+        Grid.SetColumn(step1.Step, 1); steps.Children.Add(step1.Step);
         Grid.SetColumn(step3.Step, 2); steps.Children.Add(step3.Step);
         return new StackPanel { Spacing = 14, Margin = new Thickness(0, 10), Children = {
             ScreenLayout.Heading("Tactics Rating", Loc.T("Rate a lineup by formation and style, against a rival or any team in the save.", "Chấm điểm đội hình theo sơ đồ và lối đá, so với đối thủ hay bất kỳ đội nào trong save.")),
