@@ -23,6 +23,25 @@ public static class ScoutFormations
         }
         return null;
     }
+    /// <summary>Maps an FM formation name ("4-3-3 DM Wide", "5-3-2 DM WB") to the closest rated shape. Exact is true when the
+    /// outfield lines match one of <see cref="All"/>; back fives map to the three-at-the-back shapes, extra lines are merged.</summary>
+    public static (ScoutFormation Formation, bool Exact)? FromFmName(string fmName)
+    {
+        var shape = fmName.Split(' ')[0];
+        if (All.FirstOrDefault(f => f.Name == shape) is { } hit) return (hit, true);
+        var lines = shape.Split('-').Select(s => int.TryParse(s, out var n) ? n : -1).ToArray();
+        if (lines.Length < 3 || lines.Any(n => n < 0) || lines.Sum() != 10) return null;
+        int back = lines[0], front = lines[^1];
+        bool twoBehindLoneStriker = lines.Length == 4 && front == 1 && lines[2] >= 2;
+        string name = back != 4
+            ? front >= 3 || twoBehindLoneStriker ? "3-4-3" : "3-5-2"
+            : front >= 4 ? "4-2-4"
+            : front >= 2 ? "4-4-2"
+            : lines.Length == 4 && lines[1] == 2 && lines[2] == 3 ? "4-2-3-1"
+            : lines.Length == 4 && lines[1] >= 4 ? "4-4-2"
+            : "4-3-3";
+        return (All.First(f => f.Name == name), false);
+    }
     static ScoutFormation Build(string name, int[] lines)
     {
         var slots = new List<ScoutSlot> { new("GK", PlayerPosition.Goalkeeper, "GK (D)", .5, .91) };

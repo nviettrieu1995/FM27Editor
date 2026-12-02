@@ -72,6 +72,26 @@ public sealed partial class MainWindow
         var squads = all.GroupBy(p => p.Club!.Address).ToDictionary(g => g.Key, g => (IReadOnlyList<PlayerRecord>)g.ToArray());
 
         Control? communityHost = null;
+        // The club's head coach (job 16) and his first preferred formation; the save is read, never written.
+        string ManagerFormationNote(ScoutClub club, ComboBox formation)
+        {
+            try
+            {
+                if (backend.Data is not { } data || club.Representative.Club is not { } info) return "";
+                var manager = Fm27Editor.Core.Staff.StaffFormations.FirstTeamCoach(data.Staff, info.Address, club.Name);
+                if (manager is null) return Loc.T("No head coach found for this club; pick the formation by hand.", "Không tìm thấy HLV trưởng của đội này, hãy tự chọn sơ đồ.");
+                var codes = data.Session.StaffFormations.Read(manager);
+                var code = codes[0] != 0 ? codes[0] : codes[1];
+                var fmName = Fm27Editor.Core.Staff.StaffFormations.Codes.FirstOrDefault(c => c.Code == code && c.Code != 0).Name;
+                if (fmName is null || ScoutFormations.FromFmName(fmName) is not { } hit)
+                    return Loc.T($"{manager.DisplayName} has no preferred formation we can read.", $"Chưa đọc được sơ đồ ưa thích của HLV {manager.DisplayName}.");
+                formation.SelectedItem = hit.Formation.Name;
+                return hit.Exact
+                    ? Loc.T($"Coach {manager.DisplayName} prefers {fmName}.", $"HLV {manager.DisplayName} ưa dùng {fmName}.")
+                    : Loc.T($"Coach {manager.DisplayName} prefers {fmName}; rated as the closest shape, {hit.Formation.Name}.", $"HLV {manager.DisplayName} ưa dùng {fmName}, app chấm theo sơ đồ gần nhất là {hit.Formation.Name}.");
+            }
+            catch (Exception ex) { return UserMessage.For(ex); }
+        }
         (Control Step, Action<bool> Done) StepCard(int n, string title, string hint, Control body)
         {
             var num = new TextBlock { Text = n.ToString(), FontSize = 12, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -90,13 +110,19 @@ public sealed partial class MainWindow
             });
         }
         static TextBlock Or() => new() { Text = Loc.T("or", "hoặc"), FontSize = 12, Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center };
-        (AutoCompleteBox Club, ComboBox Formation, ComboBox Style, Func<ScoutClub?> GetClub, Func<ScoutFormation> GetFormation, Func<TacticalStyle> GetStyle, Action<Action> OnChange, Action<string, TacticalStyle> Set) Side()
+        (AutoCompleteBox Club, TextBlock Note, ComboBox Formation, ComboBox Style, Func<ScoutClub?> GetClub, Func<ScoutFormation> GetFormation, Func<TacticalStyle> GetStyle, Action<Action> OnChange, Action<string, TacticalStyle> Set) Side()
         {
             var club = new AutoCompleteBox { ItemsSource = clubs, Watermark = Loc.T("Type a club name…", "Gõ tên CLB…"), FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 1, MinWidth = 220 };
             var formation = new ComboBox { ItemsSource = ScoutFormations.All.Select(f => f.Name).ToArray(), SelectedIndex = 0, MinWidth = 110 };
             var style = new ComboBox { ItemsSource = Enum.GetValues<TacticalStyle>(), SelectedItem = TacticalStyle.Balanced, MinWidth = 180 };
             style.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<TacticalStyle>((s, _) => new TextBlock { Text = StyleName(s) });
-            return (club, formation, style, () => club.SelectedItem as ScoutClub, () => ScoutFormations.All.Single(f => f.Name == (string)formation.SelectedItem!), () => (TacticalStyle)style.SelectedItem!,
+            var note = ScoutText(""); note.IsVisible = false;
+            club.SelectionChanged += (_, _) =>
+            {
+                var text = club.SelectedItem is ScoutClub picked ? ManagerFormationNote(picked, formation) : "";
+                note.Text = text; note.IsVisible = text.Length > 0;
+            };
+            return (club, note, formation, style, () => club.SelectedItem as ScoutClub, () => ScoutFormations.All.Single(f => f.Name == (string)formation.SelectedItem!), () => (TacticalStyle)style.SelectedItem!,
                 changed => { club.SelectionChanged += (_, _) => changed(); formation.SelectionChanged += (_, _) => changed(); style.SelectionChanged += (_, _) => changed(); },
                 (name, s) => { formation.SelectedItem = name; style.SelectedItem = s; });
         }
@@ -138,7 +164,7 @@ public sealed partial class MainWindow
         };
         var step1 = StepCard(2, Loc.T("Pick your team", "Chọn đội của bạn"), Loc.T("The squad whose players get rated.", "Đội có cầu thủ sẽ được chấm điểm."),
             new StackPanel { Spacing = 8, Children = {
-                new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { mineButton, Or(), mine.Club } }, mineStatus } });
+                new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { mineButton, Or(), mine.Club } }, mineStatus, mine.Note } });
 
         // Step 2 — which tactic.
         var tacticStatus = ScoutText(""); tacticStatus.IsVisible = false;
@@ -156,7 +182,7 @@ public sealed partial class MainWindow
             new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { ScoutField(Loc.T("Formation", "Sơ đồ"), rival.Formation), ScoutField(Loc.T("Style", "Lối đá"), rival.Style) } },
             LoadFmfButton(rival.Formation, rivalStatus), rivalStatus } };
         var step3 = StepCard(3, Loc.T("Compare (optional)", "So với đội khác (không bắt buộc)"), Loc.T("Skip this to rate your team on its own.", "Bỏ qua bước này nếu chỉ muốn chấm đội mình."),
-            new StackPanel { Spacing = 8, Children = { rival.Club, rivalTactic } });
+            new StackPanel { Spacing = 8, Children = { rival.Club, rival.Note, rivalTactic } });
 
         var result = new ContentControl();
 

@@ -164,4 +164,24 @@ public class LiveDataQaTests
             finally { host.Close(); main.Close(); AvaloniaTestThread.RunJobs(); }
         });
     }
+
+    [Fact]
+    public void HeadCoachPreferredFormationsReadForRealClubs()
+    {
+        if (!Enabled) return;
+        var session = GameSession.Attach(GameSession.LoadProfiles(Environment.GetEnvironmentVariable("FM27_OFFSETS")!), writable: false);
+        var staff = session.Staff.LoadAll();
+        foreach (var clubName in new[] { "Man Utd", "Real Madrid" })
+        {
+            var club = staff.First(s => s.JobCode == 16 && s.TeamName == clubName).Club!;
+            var coach = Fm27Editor.Core.Staff.StaffFormations.FirstTeamCoach(staff, club.Address, clubName);
+            Assert.NotNull(coach);
+            Assert.Equal(clubName, coach!.TeamName);
+            var codes = session.StaffFormations.Read(coach);
+            var name = Fm27Editor.Core.Staff.StaffFormations.Codes.FirstOrDefault(c => c.Code == codes[0]).Name;
+            Console.WriteLine($"{clubName}: {coach.DisplayName} preferred={name} -> {(name is null ? "?" : ScoutFormations.FromFmName(name)?.Formation.Name)}");
+            Assert.NotNull(name);
+            Assert.NotNull(ScoutFormations.FromFmName(name!));
+        }
+    }
 }

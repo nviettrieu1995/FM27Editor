@@ -19,6 +19,12 @@ public sealed class StaffFormations(IProcessMemory memory, OffsetProfile profile
         (0x3F, "5-2-2-1 DM AM"), (0x40, "5-2-1-2 DM AM"), (0x41, "3-2-5 DM 2AM Wide"), (0x42, "5-2-1-2 DM AM Narrow"),
         (0x43, "5-2-2-1 DM AM Narrow"), (0x44, "5-3-2 DM Wide"), (0x45, "5-3-2 DM Narrow"),
     ];
+    /// <summary>The club's first-team head coach: job 16 at the club, preferring the team named like the club (U21/U18
+    /// coaches share the job code), then the highest current reputation.</summary>
+    public static StaffRecord? FirstTeamCoach(IEnumerable<StaffRecord> staff, ulong clubAddress, string? clubName) =>
+        staff.Where(s => s.JobCode == 16 && s.Club?.Address == clubAddress)
+            .OrderBy(s => s.TeamName is { } team && (team == clubName || team == s.Club!.Name || team == s.Club.ShortName) ? 0 : 1)
+            .ThenByDescending(s => s.CurrentReputation).FirstOrDefault();
     int Offset => profile.Staff?.Formations ?? throw new InvalidOperationException("Staff formations are unavailable for this build");
     void RequireStaff(StaffRecord staff)
     {
