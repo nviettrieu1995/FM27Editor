@@ -66,6 +66,8 @@ internal interface IEntityScreen : IRegisterable
     (string Kind, string Entity)? EditContext { get; }
     /// <summary>Reads again what this screen is showing (the open item, or its list); false when it is not the one showing.</summary>
     bool ReloadCurrent();
+    /// <summary>Drops any staged unsaved draft for the given record address.</summary>
+    void DiscardDraft(ulong address);
     /// <summary>Refreshes column headers, filter controls and active editor after the UI language changes.</summary>
     void RefreshLanguage();
 }
@@ -112,6 +114,7 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
     bool hasLoaded, loadAttempted;
     Exception? loadError;
     int loadGeneration;
+    CancellationTokenSource? loadCts;
     public int RowCount => Rows.Count;
     public bool IsLoaded => hasLoaded;
     Control detailRoot = new Panel();
@@ -144,6 +147,7 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
     protected virtual TDraft NewDraftFor(TRecord record) => NewDraft();
     /// <summary>True while this screen's list is the one showing.</summary>
     public bool IsActive => active || Host.IsShowing(detailRoot);
+    protected bool IsDetailShown => Host.IsShowing(detailRoot);
     protected abstract bool HasChanges(TRecord record, TDraft draft);
     /// <summary>Fills <see cref="HeaderHost"/> and <see cref="Editor"/> for the record; calls <paramref name="changed"/> after any edit to the draft.</summary>
     protected abstract void BuildEditor(TRecord record, TDraft draft, Action changed);
@@ -165,6 +169,11 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
     protected abstract TRow Refresh(TRow row, TRecord fresh);
 
     public bool OwnsBody(Control body) => ReferenceEquals(body, detailRoot);
+
+    public void DiscardDraft(ulong address)
+    {
+        if (address != 0) Drafts.Remove(address);
+    }
 
     public void RefreshLanguage()
     {
@@ -202,7 +211,14 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
         search.TextChanged += (_, _) => Filter();
         ListGrid.SelectionChanged += (_, _) => Selected = ListGrid.SelectedItem is TRow row ? RecordOf(row) : null;
         ListGrid.DoubleTapped += (_, e) => { if (UiKit.OnRow(e)) OpenSelected(); };
-        ListGrid.KeyDown += (_, e) => { if (e.Key == Key.Enter) { OpenSelected(); e.Handled = true; } };
+        ListGrid.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
+            {
+                OpenSelected();
+                e.Handled = true;
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AttachContextMenu();
         ToolGrid.EnableRangeSelect(ListGrid);
 
@@ -210,7 +226,7 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
         var searchContent = new StackPanel { Spacing = 8 };
         var heading = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(resultCount, Dock.Right); heading.Children.Add(resultCount);
-        heading.Children.Add(ScreenLayout.Heading(nav.Title)); searchContent.Children.Add(heading);
+        heading.Children.Add(ScreenLayout.HeadingBound(nav.Title)); searchContent.Children.Add(heading);
         searchContent.Children.Add(BuildSearchHeader(search));
         var searchBar = new Border
         {
@@ -243,28 +259,46 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
 
         Host.NavChanged += async (_, _) =>
         {
-            bool now = ReferenceEquals(Host.SelectedNav, nav);
-            if (now == active) return;
-            active = now;
-            if (now && !loadAttempted && !Host.IsLoading && Host.Backend.State.Status == ConnectionStatus.Connected) await LoadAsync();
-            else if (now && loadError is { } error) Host.SetStatus(UserMessage.For(error));
+            try
+            {
+                bool now = ReferenceEquals(Host.SelectedNav, nav);
+                if (now == active) return;
+                active = now;
+                if (now && !loadAttempted && !Host.IsLoading && Host.Backend.State.Status == ConnectionStatus.Connected) await LoadAsync();
+                else if (now && loadError is { } error) Host.SetStatus(UserMessage.For(error));
+            }
+            catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
         };
         Host.Backend.StateChanged += (_, _) =>
         {
             if (Host.IsLoading) return;
             Dispatcher.UIThread.Post(async () =>
             {
-                if (Host.IsLoading) return;
-                ResetForConnection();
-                if (active && Host.Backend.State.Status == ConnectionStatus.Connected) await LoadAsync();
+                try
+                {
+                    if (Host.IsLoading) return;
+                    ResetForConnection();
+                    if (active && Host.Backend.State.Status == ConnectionStatus.Connected) await LoadAsync();
+                }
+                catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
             });
         };
+    }
+
+    void CancelLoad()
+    {
+        var previous = Interlocked.Exchange(ref loadCts, null);
+        if (previous is null) return;
+        try { previous.Cancel(); }
+        catch (ObjectDisposedException) { }
+        previous.Dispose();
     }
 
     public void ResetForConnection()
     {
         loadGeneration++;
         filterVersion++;
+        CancelLoad();
         hasLoaded = loadAttempted = false;
         loadError = null;
         Rows = [];
@@ -307,6 +341,10 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
     async Task LoadAsync(GameSession session, LoadedGameData? data, bool reportStatus)
     {
         int current = ++loadGeneration;
+        CancelLoad();
+        var cts = new CancellationTokenSource();
+        loadCts = cts;
+        var token = cts.Token;
         loadAttempted = true;
         hasLoaded = false;
         loadError = null;
@@ -315,14 +353,22 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
             if (Rows.Count == 0) { emptyList.IsVisible = true; emptyList.Content = ScreenLayout.Empty(Loc.T("Reading data", "Đang đọc dữ liệu"), Loc.F("Loading {0}...", Loc.S(plural))); }
             if (reportStatus) Host.SetStatus(Loc.F("Loading {0}...", Loc.S(plural)));
             BeforeLoad();
-            var loaded = await Task.Run(() => LoadRows(session, data));
-            if (current != loadGeneration) return;
+            var loaded = await Task.Run(() =>
+            {
+                token.ThrowIfCancellationRequested();
+                return LoadRows(session, data);
+            }, token);
+            if (current != loadGeneration || token.IsCancellationRequested) return;
             Rows = loaded;
             RowsLoaded();
             await FilterAsync(reportStatus);
-            if (current != loadGeneration) return;
+            if (current != loadGeneration || token.IsCancellationRequested) return;
             hasLoaded = true;
             if (reportStatus && Rows.Count == 0) Host.SetStatus(LoadedMessage(0));
+        }
+        catch (OperationCanceledException) when (current != loadGeneration || token.IsCancellationRequested)
+        {
+            // Superseded by a newer load or connection reset.
         }
         catch (Exception ex)
         {
@@ -339,7 +385,13 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
 
     int filterVersion;
 
-    protected void Filter(bool reportStatus) => _ = FilterAsync(reportStatus);
+    protected void Filter(bool reportStatus) => _ = FilterSafeAsync(reportStatus);
+
+    async Task FilterSafeAsync(bool reportStatus)
+    {
+        try { await FilterAsync(reportStatus); }
+        catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
+    }
 
     async Task FilterAsync(bool reportStatus)
     {
@@ -380,16 +432,34 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
     /// <summary>Right-click menu for every list: right-clicking a row outside the selection selects that row alone, inside it keeps the Shift / Ctrl selection.</summary>
     void AttachContextMenu()
     {
+        bool suppressContextMenu = false;
         ListGrid.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
         {
             if (!e.GetCurrentPoint(ListGrid).Properties.IsRightButtonPressed || e.Source is not Avalonia.Visual v) return;
-            if (Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<DataGridColumnHeader>(v, includeSelf: true) is not null) return;
+            if (Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<DataGridColumnHeader>(v, includeSelf: true) is not null)
+            {
+                suppressContextMenu = true;
+                return;
+            }
             var row = Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<DataGridRow>(v, includeSelf: true);
-            if (row?.DataContext is TRow clicked && !ListGrid.SelectedItems.Contains(clicked)) ListGrid.SelectedItem = clicked;
+            if (row?.DataContext is not TRow clicked)
+            {
+                suppressContextMenu = true;
+                return;
+            }
+            suppressContextMenu = false;
+            if (!ListGrid.SelectedItems.Contains(clicked)) ListGrid.SelectedItem = clicked;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         var menu = new ContextMenu();
         menu.Opening += (_, e) =>
         {
+            if (suppressContextMenu)
+            {
+                suppressContextMenu = false;
+                e.Cancel = true;
+                return;
+            }
+            suppressContextMenu = false;
             var targets = SelectedRecords();
             if (targets.Count == 0) { e.Cancel = true; return; }
             menu.Items.Clear();
@@ -400,8 +470,12 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
             var copy = new MenuItem { Header = Loc.S("Copy Name to Clipboard") };
             copy.Click += async (_, _) =>
             {
-                if (TopLevel.GetTopLevel(ListGrid)?.Clipboard is { } clipboard)
-                    await clipboard.SetTextAsync(string.Join(Environment.NewLine, targets.Select(NameOf)));
+                try
+                {
+                    if (TopLevel.GetTopLevel(ListGrid)?.Clipboard is { } clipboard)
+                        await clipboard.SetTextAsync(string.Join(Environment.NewLine, targets.Select(NameOf)));
+                }
+                catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
             };
             menu.Items.Add(copy);
             var actions = Host.Backend.State.Status == ConnectionStatus.Connected ? ContextActions().ToList() : [];
@@ -419,7 +493,9 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
     // Opening one item.
     void OpenSelected()
     {
-        if (Host.IsLoading || Host.Backend.SaveChanged || Selected is not { } record) return;
+        var record = Selected ?? (ListGrid.SelectedItem is TRow row ? RecordOf(row) : null);
+        if (Host.IsLoading || Host.Backend.SaveChanged || record is null) return;
+        Selected = record;
         Render();
         OpenTab(record);
     }
@@ -438,10 +514,15 @@ internal abstract class EntityScreen<TRecord, TRow, TDraft> : IEntityScreen
         {
             // Opened from a link before the list was ever loaded: editors that read the other rows (rivals, preferences) came out
             // empty, so load the list and draw the item again.
+            int generation = loadGeneration;
             Dispatcher.UIThread.Post(async () =>
             {
-                if (!loadAttempted && !Host.IsLoading) await LoadAsync();
-                if (!Host.IsLoading && !Host.Backend.SaveChanged && Selected is { } open && AddressOf(open) == address) Render();
+                try
+                {
+                    if (!loadAttempted && !Host.IsLoading) await LoadAsync();
+                    if (generation == loadGeneration && !Host.IsLoading && !Host.Backend.SaveChanged && Selected is { } open && AddressOf(open) == address) Render();
+                }
+                catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
             });
         }
     }

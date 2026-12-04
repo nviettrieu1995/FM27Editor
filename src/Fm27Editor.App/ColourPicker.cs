@@ -39,13 +39,18 @@ static class ColourInputControl
         UpdateSwatch();
         button.Click += async (_, _) =>
         {
-            string text = (box.Text ?? "").Trim().TrimStart('#');
-            bool rgbOnly = text.Length == 6;
-            if (text.Length == 6) text = "FF" + text;
-            uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint initial);
-            var picker = new ColourPickerWindow(initial);
-            var result = await picker.ShowDialog<uint?>((Window)TopLevel.GetTopLevel(button)!);
-            if (result is { } value) box.Text = rgbOnly ? $"#{value & 0xFFFFFF:X6}" : $"#{value:X8}";
+            if (TopLevel.GetTopLevel(button) is not Window owner) return;
+            try
+            {
+                string text = (box.Text ?? "").Trim().TrimStart('#');
+                bool rgbOnly = text.Length == 6;
+                if (text.Length == 6) text = "FF" + text;
+                uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint initial);
+                var picker = new ColourPickerWindow(initial);
+                var result = await picker.ShowDialog<uint?>(owner);
+                if (result is { } value) box.Text = rgbOnly ? $"#{value & 0xFFFFFF:X6}" : $"#{value:X8}";
+            }
+            catch (Exception ex) { Fm27Editor.Core.Diagnostics.FlightRecorder.Current?.Log("error", ex.ToString()); }
         };
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { button, box } };
     }

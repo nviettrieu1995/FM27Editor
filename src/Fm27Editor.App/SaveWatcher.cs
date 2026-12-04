@@ -119,8 +119,9 @@ public sealed partial class MainWindow
         }
         emptyChecks = 0;
         // The game moves on while the editor is open; keep the date in the status bar current (it was only set at Load Game).
-        if (!backend.SaveChanged && backend.GameDate is { } today) gameDateText.Text = today.ToString("dd MMM yyyy", Inv);
-        if (backend.SaveChanged) staleHeading.Text = Loc.S("A save was loaded in the game");   // the start screen was shown, a save is back
+        if (!backend.SaveChanged && backend.GameDate is { } today) gameDateText.Text = Fm27Editor.Core.Settings.DateSetting.Format(today);
+        if (backend.SaveChanged && staleHeading.Text == Loc.S("The game has no save loaded"))
+            staleHeading.Text = Loc.S("A save was loaded in the game");   // the start screen was shown, a save is back
         if (noSaveAtConnect)
         {
             if (TakeFingerprint() is not { } first) return;
@@ -143,6 +144,8 @@ public sealed partial class MainWindow
         if (staleOverlay is not null) staleOverlay.IsVisible = true;
         favouritesWindow?.Close();
         gameplayToolsWindow?.Close();
+        massEditWindow?.Close();
+        youthIntakeRadarWindow?.Close();
         status.Text = Loc.S("Press Load Game to read the new save");
     }
 

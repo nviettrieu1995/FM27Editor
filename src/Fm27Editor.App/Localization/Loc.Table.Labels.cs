@@ -637,5 +637,52 @@ public static partial class Loc
         m["Sweeper"] = "Hậu vệ quét";
         m["Match Sharpness"] = "Cảm giác thi đấu";
         m["Condition"] = "Thể trạng";
+
+        // Global shell, entity search watermarks, section/card titles, and table headers
+        m["Open the project repository"] = "Mở kho lưu trữ dự án";
+        m["Group by type"] = "Nhóm theo loại";
+        m["Grouped ✓"] = "Đã nhóm ✓";
+        m["Club or ID"] = "CLB hoặc ID";
+        m["Search competition or ID..."] = "Tìm giải đấu hoặc ID...";
+        m["Search nation or ID..."] = "Tìm quốc gia hoặc ID...";
+        m["Search stadium, owner or ID..."] = "Tìm sân vận động, chủ sở hữu hoặc ID...";
+        m["competitions"] = "giải đấu";
+        m["stadiums"] = "sân vận động";
+        m["Euro Coefficients"] = "Hệ số châu Âu";
+        m["Rival Nations"] = "Quốc gia đối thủ";
+        m["Transfer Values"] = "Giá trị chuyển nhượng";
+        m["VAR Settings"] = "Cài đặt VAR";
+        m["Colours & Winter Ball"] = "Màu sắc & Bóng mùa đông";
+        m["Match Prize Money"] = "Tiền thưởng trận đấu";
+        m["Classification Prize Money"] = "Tiền thưởng thứ hạng";
+        m["Prize Money"] = "Tiền thưởng";
+        m["Rule Presets"] = "Mẫu quy định";
+        m["Squad Registration"] = "Đăng ký đội hình";
+        m["Match Rules"] = "Quy định trận đấu";
+        m["Other Rules"] = "Quy định khác";
+        m["Standings"] = "Bảng xếp hạng";
+        m["Duration"] = "Thời lượng";
+        m["Treatment"] = "Điều trị";
+        m["Undo Remove"] = "Hoàn tác xóa";
+        m["Roll"] = "Nâng cấp";
+        m["Held"] = "Giữ lại";
+        m["Could not read live competition rules: {0}"] = "Không thể đọc quy định giải đấu trực tiếp: {0}";
+        m["Could not read medical data: {0}"] = "Không thể đọc dữ liệu y tế: {0}";
+        m["Reg"] = "ĐK";
+        m["Include player in simulated squad registration"] = "Đưa cầu thủ vào danh sách đăng ký đội hình giả lập";
+        m["Eligibility"] = "Điều kiện";
+        m["Foreign / Non-EU / GK / Work permit flags"] = "Cờ Ngoại binh / Ngoài EU / Thủ môn / Giấy phép lao động";
+        m["HGC"] = "HGC";
+        m["Homegrown at Club (estimated from Contract.Joined/Age or relation rows; click to override)"] = "Cầu thủ tự đào tạo tại CLB (ước tính từ Ngày gia nhập/Tuổi hoặc quan hệ; bấm để ghi đè)";
+        m["HGN"] = "HGN";
+        m["Homegrown in Nation (estimated from Contract.Joined/Age or relation rows; click to override)"] = "Cầu thủ đào tạo trong nước (ước tính từ Ngày gia nhập/Tuổi hoặc quan hệ; bấm để ghi đè)";
+        m["Fatigue Risk"] = "Nguy cơ mệt mỏi";
+        m["Fatigue & injury risk from Jadedness + Injury Proneness + low Natural Fitness"] = "Nguy cơ mệt mỏi & chấn thương từ Độ kiệt sức + Dễ chấn thương + Thể lực tự nhiên thấp";
+        m["Availability / Return"] = "Khả dụng / Trở lại";
+        m["Injury, suspension, or readiness status"] = "Trạng thái chấn thương, treo giò hoặc sẵn sàng thi đấu";
+        m["Category audit status"] = "Trạng thái đánh giá hạng mục";
+        m["Contract tabs could not be loaded: {0}"] = "Không thể tải các mục hợp đồng: {0}";
+        m["Contract tabs could not be fully loaded: {0}"] = "Không thể tải đầy đủ các mục hợp đồng: {0}";
+        m["Saved {0}'s contract changes. Continue in FM to see updates."] = "Đã lưu thay đổi hợp đồng của {0}. Tiếp tục trong FM để xem cập nhật.";
     }
 }

@@ -30,17 +30,25 @@ public sealed partial class MainWindow
         var text = new TextBlock { FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center };
         var undo = new Button { Content = Loc.T("Undo…", "Hoàn tác…"), MinHeight = 34, Padding = new Thickness(16, 6), IsEnabled = backend.State.Status == ConnectionStatus.Connected };
         ToolTip.SetTip(undo, Loc.T("Open edit history to undo changes already written to the game. Use Reset for changes not applied yet.", "Mở lịch sử để hoàn tác những thay đổi đã ghi vào game. Thay đổi chưa áp dụng thì dùng Đặt lại."));
-        undo.Click += async (_, _) => await ShowEditHistoryAsync();
+        undo.Click += async (_, _) =>
+        {
+            try { await ShowEditHistoryAsync(); }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
+        };
         var reset = new Button { Content = Loc.T("Reset", "Đặt lại"), MinHeight = 34, Padding = new Thickness(16, 6) };
         ToolTip.SetTip(reset, Loc.T("Drop all unsaved changes for this player (asks first).", "Bỏ mọi thay đổi chưa lưu của cầu thủ này (có hỏi lại)."));
         reset.Click += async (_, _) =>
         {
-            // Same choice as leaving a dirty tab: save, discard or keep editing.
-            switch (await UnsavedDialog.Ask(this))
+            try
             {
-                case 0: SaveCurrentEntity(); break;
-                case 1: ResetPlayerDrafts(player); break;
+                // Same choice as leaving a dirty tab: save, discard or keep editing.
+                switch (await UnsavedDialog.Ask(this))
+                {
+                    case 0: SaveCurrentEntity(); break;
+                    case 1: ResetPlayerDrafts(player); break;
+                }
             }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
         var apply = new Button { Content = Loc.T("Apply", "Áp dụng"), MinHeight = 34, Padding = new Thickness(20, 6), Classes = { "accent" } };
         ToolTip.SetTip(apply, Loc.T("Write the changes to the game (Ctrl+S).", "Ghi thay đổi vào game (Ctrl+S)."));

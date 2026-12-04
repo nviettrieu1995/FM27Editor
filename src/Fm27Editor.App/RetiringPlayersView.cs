@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Fm27Editor.Core.Memory;
 using Fm27Editor.Core.Players;
@@ -52,10 +53,10 @@ public sealed partial class MainWindow
             else if (row.Staff is { } s) ((IScreenHost)this).OpenStaff(s);
         }
         retiringGrid.DoubleTapped += (_, e) => { if (UiKit.OnRow(e) && retiringGrid.SelectedItem is RetiringRow row) OpenRow(row); };
-        retiringGrid.KeyDown += (_, e) =>
+        retiringGrid.AddHandler(InputElement.KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.Enter && retiringGrid.SelectedItem is RetiringRow row) { OpenRow(row); e.Handled = true; }
-        };
+        }, RoutingStrategies.Tunnel);
         AttachPlayerContextMenu(retiringGrid, item => (item as RetiringRow)?.Player, RefreshRetiringPlayers);
 
         var dock = new DockPanel { Background = UiKit.WindowBg };
@@ -137,7 +138,8 @@ public sealed partial class MainWindow
                     else
                     {
                         reads ??= new BulkReadScope(session.Memory);
-                        person = BitConverter.ToUInt32(reads.Memory.Read(s.Address + 0x8, 4));
+                        try { person = BitConverter.ToUInt32(reads.Memory.Read(s.Address + 0x8, 4)); }
+                        catch (MemoryAccessException) { continue; }
                     }
                     if (!planned.TryGetValue(person, out var plan) || !found.Add(person)) continue;
                     int? age = s.DateOfBirth is { } born && today is { } d ? d.Year - born.Year - (d < born.AddYears(d.Year - born.Year) ? 1 : 0) : null;

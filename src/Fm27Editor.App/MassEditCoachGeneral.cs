@@ -29,32 +29,30 @@ internal sealed partial class MassEditWindow
 
     Control CoachGeneral()
     {
-        try
-        {
-            var personal = Panel();
-            Add(personal, Kind.StaffDetail, DetailAge, "Personal Details", "Age", 14, 100);
-            AddNationPicker(personal, Kind.StaffDetail);
-            Add(personal, Kind.StaffDetail, DetailCaps, "Personal Details", "Caps", 0, 10000);
-            Add(personal, Kind.StaffDetail, DetailGoals, "Personal Details", "Goals", 0, 10000);
-            AddSelect(personal, Kind.StaffDetail, DetailLicense, "License", StaffDetailsMassEdit.Licenses.Select(l => ((int)l.Value, l.Name)).ToList());
+        var personal = Panel();
+        Add(personal, Kind.StaffDetail, DetailAge, "Personal Details", "Age", 14, 100);
+        AddNationPicker(personal, Kind.StaffDetail);
+        Add(personal, Kind.StaffDetail, DetailCaps, "Personal Details", "Caps", 0, 10000);
+        Add(personal, Kind.StaffDetail, DetailGoals, "Personal Details", "Goals", 0, 10000);
+        AddSelect(personal, Kind.StaffDetail, DetailLicense, "License", StaffDetailsMassEdit.Licenses.Select(l => ((int)l.Value, l.Name)).ToList());
 
-            var reputation = Panel();
-            Add(reputation, Kind.StaffField, (int)StaffMassField.HomeReputation, "Reputation", "Home", 0, 10000);
-            Add(reputation, Kind.StaffField, (int)StaffMassField.CurrentReputation, "Reputation", "Current", 0, 10000);
-            Add(reputation, Kind.StaffField, (int)StaffMassField.WorldReputation, "Reputation", "World", 0, 10000);
+        var reputation = Panel();
+        Add(reputation, Kind.StaffField, (int)StaffMassField.HomeReputation, "Reputation", "Home", 0, 10000);
+        Add(reputation, Kind.StaffField, (int)StaffMassField.CurrentReputation, "Reputation", "Current", 0, 10000);
+        Add(reputation, Kind.StaffField, (int)StaffMassField.WorldReputation, "Reputation", "World", 0, 10000);
 
-            var ability = Panel();
-            Add(ability, Kind.StaffField, (int)StaffMassField.CurrentAbility, "Ability", "CA", 1, 200);
-            Add(ability, Kind.StaffField, (int)StaffMassField.PotentialAbility, "Ability", "PA", 1, 200);
-            AddCheck(ability, "Match CA to PA", out _);
+        var ability = Panel();
+        Add(ability, Kind.StaffField, (int)StaffMassField.CurrentAbility, "Ability", "CA", 1, 200);
+        Add(ability, Kind.StaffField, (int)StaffMassField.PotentialAbility, "Ability", "PA", 1, 200);
+        AddCheck(ability, "Match CA to PA", out coachMatchCaToPa);
 
-            var contract = Panel();
-            Add(contract, Kind.StaffWage, 0, "Contract", "Wages", 0, 10_000_000);
+        var contract = Panel();
+        Add(contract, Kind.StaffWage, 0, "Contract", "Wages", 0, 10_000_000);
 
-            var training = Panel();
-            foreach (var c in Enum.GetValues<TrainingCategory>()) AddStars(training, c);
+        var training = Panel();
+        foreach (var c in Enum.GetValues<TrainingCategory>()) AddStars(training, c);
 
-            var outer = Panel();
+        var outer = Panel();
         foreach (var (title, body) in new (string, StackPanel)[] { ("Personal Details", personal), ("Reputation", reputation), ("Ability", ability), ("Contract", contract) })
         {
             AddHeader(outer, title);
@@ -64,8 +62,6 @@ internal sealed partial class MassEditWindow
             "Changing a rating changes the attributes behind it, so other ratings can move too.");
         foreach (var child in training.Children.ToArray()) { training.Children.Remove(child); outer.Children.Add(child); }
         return outer;
-        }
-        finally { }
     }
 
     /// <summary>
@@ -74,6 +70,18 @@ internal sealed partial class MassEditWindow
     /// </summary>
     readonly List<ComboBox> nationBoxes = [];
     bool nationsLoading;
+    Action? onNationsLoaded;
+
+    List<(int Id, ulong Address, string Name)> LoadNationChoices()
+    {
+        var choices = new List<(int Id, ulong Address, string Name)>();
+        foreach (var n in backend.Session.Nations.LoadAll().OrderBy(n => n.DisplayName, StringComparer.OrdinalIgnoreCase))
+        {
+            if (n.Id is { } id and > 0 && n.Name is { Length: > 0 } name)
+                choices.Add((id, n.Address, name));
+        }
+        return choices;
+    }
 
     /// <summary>
     /// A Nationality dropdown that opens at once with "Unset"; the nation list is read in the background (it takes a moment
@@ -85,18 +93,38 @@ internal sealed partial class MassEditWindow
         var row = fields[^1];
         var box = (ComboBox)row.ValueControl;
         nationBoxes.Add(box);
+        int pendingId = 0;
+        int FindNationIndex(int id)
+        {
+            for (int i = 0; i < nationChoices.Count; i++)
+                if (nationChoices[i].Id == id) return i;
+            return -1;
+        }
         // The row reads the chosen nation's id from the list as it is when Review runs.
         fields[^1] = new FieldRow(row.Kind, row.Index, row.Group, row.Label, int.MinValue, int.MaxValue, row.Mode, box,
-            () => box.SelectedIndex > 0 && box.SelectedIndex - 1 < nationChoices.Count ? nationChoices[box.SelectedIndex - 1].Id : 0,
-            () => box.SelectedIndex = 0);
+            () => box.SelectedIndex > 0 && box.SelectedIndex - 1 < nationChoices.Count ? nationChoices[box.SelectedIndex - 1].Id : pendingId,
+            () => { pendingId = 0; box.SelectedIndex = 0; },
+            v =>
+            {
+                int id = (int)v;
+                int idx = FindNationIndex(id);
+                if (idx >= 0) { pendingId = 0; box.SelectedIndex = idx + 1; }
+                else { pendingId = id; box.SelectedIndex = 0; }
+            });
+        box.SelectionChanged += (_, _) => { if (box.SelectedIndex > 0) pendingId = 0; };
+        onNationsLoaded += () =>
+        {
+            if (pendingId <= 0) return;
+            int idx = FindNationIndex(pendingId);
+            if (idx >= 0) { pendingId = 0; box.SelectedIndex = idx + 1; }
+        };
         if (nationsLoading || nationChoices.Count > 0 || backend.State.Status != ConnectionStatus.Connected) { Fill(); return; }
         nationsLoading = true;
-        _ = Task.Run(() => backend.Session.Nations.LoadAll().Where(n => n.Id is > 0 && n.Name.Length > 0)
-                .OrderBy(n => n.DisplayName, StringComparer.OrdinalIgnoreCase).Select(n => (n.Id!.Value, n.Address, n.Name)).ToList())
+        _ = Task.Run(LoadNationChoices)
             .ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 nationsLoading = false;
-                if (t.IsCompletedSuccessfully) { nationChoices = t.Result; Fill(); }
+                if (t.IsCompletedSuccessfully) { nationChoices = t.Result; Fill(); onNationsLoaded?.Invoke(); }
             }));
 
         void Fill()
@@ -126,22 +154,48 @@ internal sealed partial class MassEditWindow
         panel.Children.Add(grid);
         var row = new FieldRow(kind, DetailNationality, "Personal Details", "Nationality", int.MinValue, int.MaxValue, mode, pick,
             () => picked,
-            () => { picked = 0; pick.Content = Loc.S("Unset"); mode.SelectedIndex = ModeNone; });
+            () => { picked = 0; pick.Content = Loc.S("Unset"); mode.SelectedIndex = ModeNone; },
+            v =>
+            {
+                picked = (int)v;
+                if (picked <= 0) { picked = 0; pick.Content = Loc.S("Unset"); mode.SelectedIndex = ModeNone; return; }
+                var match = nationChoices.FirstOrDefault(n => n.Id == picked);
+                pick.Content = match.Name is { Length: > 0 } ? match.Name : Loc.F("Nation {0}", picked);
+                if (nationChoices.Count == 0 && !nationsLoading && backend.State.Status == ConnectionStatus.Connected)
+                {
+                    nationsLoading = true;
+                    _ = Task.Run(LoadNationChoices)
+                        .ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                        {
+                            nationsLoading = false;
+                            if (t.IsCompletedSuccessfully) { nationChoices = t.Result; onNationsLoaded?.Invoke(); }
+                        }));
+                }
+            });
+        onNationsLoaded += () =>
+        {
+            if (picked <= 0) return;
+            var match = nationChoices.FirstOrDefault(n => n.Id == picked);
+            if (match.Name is { Length: > 0 }) pick.Content = match.Name;
+        };
         fields.Add(row);
         mode.SelectionChanged += (_, _) => MarkDirty();
         pick.Click += async (_, _) =>
         {
-            if (nationChoices.Count == 0 && backend.State.Status == ConnectionStatus.Connected)
-                nationChoices = await Task.Run(() => backend.Session.Nations.LoadAll().Where(n => n.Id is > 0 && n.Name.Length > 0)
-                    .OrderBy(n => n.DisplayName, StringComparer.OrdinalIgnoreCase).Select(n => (n.Id!.Value, n.Address, n.Name)).ToList());
-            var options = nationChoices.Select(n => (n.Name, new NationPick(n.Id, n.Name))).ToList();
-            options.Insert(0, (Loc.S("Unset"), new NationPick(0, Loc.S("Unset"))));
-            var chosen = await PickerDialog.Show<NationPick>(this, Loc.S("Choose nationality"), q => options.Where(o => PickerSearch.Hit(q, o.Item2.Name)).ToList());
-            if (chosen is null) return;
-            picked = chosen.Id;
-            pick.Content = chosen.Name;
-            mode.SelectedIndex = picked == 0 ? ModeNone : ModeSet;
-            MarkDirty();
+            try
+            {
+                if (nationChoices.Count == 0 && backend.State.Status == ConnectionStatus.Connected)
+                    nationChoices = await Task.Run(LoadNationChoices);
+                var options = nationChoices.Select(n => (n.Name, new NationPick(n.Id, n.Name))).ToList();
+                options.Insert(0, (Loc.S("Unset"), new NationPick(0, Loc.S("Unset"))));
+                var chosen = await PickerDialog.Show<NationPick>(this, Loc.S("Choose nationality"), q => options.Where(o => PickerSearch.Hit(q, o.Item2.Name)).ToList());
+                if (chosen is null) return;
+                picked = chosen.Id;
+                pick.Content = chosen.Name;
+                mode.SelectedIndex = picked == 0 ? ModeNone : ModeSet;
+                MarkDirty();
+            }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
     }
     void AddSelect(StackPanel panel, Kind kind, int index, string label, IReadOnlyList<(int Code, string Name)> options)
@@ -159,7 +213,9 @@ internal sealed partial class MassEditWindow
         panel.Children.Add(grid);
         var codes = options.Select(o => o.Code).ToArray();
         var row = new FieldRow(kind, index, "Personal Details", label, codes.DefaultIfEmpty().Min(), codes.DefaultIfEmpty().Max(), mode, choice,
-            () => choice.SelectedIndex > 0 ? codes[choice.SelectedIndex - 1] : 0, () => choice.SelectedIndex = 0);
+            () => choice.SelectedIndex > 0 ? codes[choice.SelectedIndex - 1] : 0,
+            () => choice.SelectedIndex = 0,
+            v => { int idx = Array.IndexOf(codes, (int)v); choice.SelectedIndex = idx >= 0 ? idx + 1 : 0; });
         fields.Add(row);
         choice.SelectionChanged += (_, _) => { mode.SelectedIndex = choice.SelectedIndex > 0 ? ModeSet : ModeNone; MarkDirty(); };
     }
@@ -171,7 +227,9 @@ internal sealed partial class MassEditWindow
         var value = new NumericUpDown { Minimum = -5, Maximum = 5, Increment = 0.5m, Value = 0, FontSize = 12.5, FormatString = "0.0", IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Stretch, ShowButtonSpinner = false, HorizontalContentAlignment = HorizontalAlignment.Right };
         panel.Children.Add(Row(TrainingRatings.Label(category), mode, value));
         var row = new FieldRow(Kind.StaffDetail, DetailTraining + (int)category, "Training Rating", TrainingRatings.Label(category), -10, 10, mode, value,
-            () => (long)Math.Round((value.Value ?? 0) * 2), () => value.Value = 0);
+            () => (long)Math.Round((value.Value ?? 0) * 2),
+            () => value.Value = 0,
+            v => value.Value = Math.Clamp((decimal)v / 2m, value.Minimum, value.Maximum));
         fields.Add(row);
         mode.SelectionChanged += (_, _) =>
         {

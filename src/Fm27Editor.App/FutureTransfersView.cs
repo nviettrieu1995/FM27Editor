@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Fm27Editor.Core.Players;
 using Fm27Editor.Core.Memory;
@@ -46,6 +47,28 @@ public sealed partial class MainWindow
         };
 
         futureGrid = ToolGrid.Create();
+        ConfigureFutureColumns();
+        futureGrid.DoubleTapped += (_, e) =>
+        {
+            if (UiKit.OnRow(e) && futureGrid.SelectedItem is FutureTransferRow row) ShowDetailTab(row.Player);
+        };
+        futureGrid.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.Enter && futureGrid.SelectedItem is FutureTransferRow row) { ShowDetailTab(row.Player); e.Handled = true; }
+        }, RoutingStrategies.Tunnel);
+        AttachPlayerContextMenu(futureGrid, item => (item as FutureTransferRow)?.Player, RefreshFutureTransfers);
+
+        var dock = new DockPanel { Background = UiKit.WindowBg };
+        DockPanel.SetDock(filterBar, Dock.Top);
+        dock.Children.Add(filterBar);
+        dock.Children.Add(futureGrid);
+        return dock;
+    }
+
+    void ConfigureFutureColumns()
+    {
+        if (futureGrid is null) return;
+        futureGrid.Columns.Clear();
         futureGrid.Columns.Add(ToolGrid.Text<FutureTransferRow>("Name", r => r.Name, 210, "Player name", bold: true));
         futureGrid.Columns.Add(ToolGrid.Number<FutureTransferRow>("Age", r => r.AgeText, 52, "Age"));
         futureGrid.Columns.Add(ToolGrid.Text<FutureTransferRow>("From", r => r.From, 175, "Selling club"));
@@ -63,21 +86,13 @@ public sealed partial class MainWindow
             ["Fee"] = r => r.Transfer.Offer.Value,
             ["Date"] = r => r.Transfer.Date,
         });
-        futureGrid.DoubleTapped += (_, e) =>
-        {
-            if (UiKit.OnRow(e) && futureGrid.SelectedItem is FutureTransferRow row) ShowDetailTab(row.Player);
-        };
-        futureGrid.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter && futureGrid.SelectedItem is FutureTransferRow row) { ShowDetailTab(row.Player); e.Handled = true; }
-        };
-        AttachPlayerContextMenu(futureGrid, item => (item as FutureTransferRow)?.Player, RefreshFutureTransfers);
+    }
 
-        var dock = new DockPanel { Background = UiKit.WindowBg };
-        DockPanel.SetDock(filterBar, Dock.Top);
-        dock.Children.Add(filterBar);
-        dock.Children.Add(futureGrid);
-        return dock;
+    void RefreshFutureLocalization()
+    {
+        if (futureSearch is not null) futureSearch.Watermark = Loc.S("Search future transfers…");
+        ConfigureFutureColumns();
+        ApplyFutureFilter();
     }
 
     void InvalidateFutureTransfers() => futureDirty = true;

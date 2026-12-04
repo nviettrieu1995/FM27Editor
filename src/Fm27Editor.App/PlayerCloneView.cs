@@ -39,13 +39,17 @@ public sealed partial class MainWindow
         var pick = new Button { Width = 340, HorizontalContentAlignment = HorizontalAlignment.Left, Content = Loc.S("Choose player…") };
         pick.Click += async (_, _) =>
         {
-            var choices = all.Where(p => p.Address != player.Address && !targets.Contains(p.Address)
-                && p.Gender != Fm27Editor.Core.Offsets.Gender.Women && p.Club?.Gender != Fm27Editor.Core.Offsets.Gender.Women)
-                .Select(p => new RelationTarget($"{p.DisplayName} ({p.ClubName})", p.Address)).ToList();
-            var chosen = await PickerDialog.Show<RelationTarget>(this, Loc.S("Choose player to clone into"), q => choices.Where(t => PickerSearch.Hit(q, t.Label)).Select(t => (t.Label, t)).ToList());
-            if (chosen is null) return;
-            targets.Add(chosen.Address);
-            RenderEditor();
+            try
+            {
+                var choices = all.Where(p => p.Address != player.Address && !targets.Contains(p.Address)
+                    && p.Gender != Fm27Editor.Core.Offsets.Gender.Women && p.Club?.Gender != Fm27Editor.Core.Offsets.Gender.Women)
+                    .Select(p => new RelationTarget($"{p.DisplayName} ({p.ClubName})", p.Address)).ToList();
+                var chosen = await PickerDialog.Show<RelationTarget>(this, Loc.S("Choose player to clone into"), q => choices.Where(t => PickerSearch.Hit(q, t.Label)).Select(t => (t.Label, t)).ToList());
+                if (chosen is null) return;
+                targets.Add(chosen.Address);
+                RenderEditor();
+            }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
         list.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { pick } });
 
@@ -62,15 +66,19 @@ public sealed partial class MainWindow
         {
             int fields = 0, done = 0;
             var failed = new List<string>();
-            foreach (var t in targets.Select(a => all.FirstOrDefault(p => p.Address == a)).OfType<PlayerRecord>().ToList())
+            using (backend.Edits.Group("Player", player.DisplayName, Loc.S("Clone")))
             {
-                try
+                foreach (var t in targets.Select(a => all.FirstOrDefault(p => p.Address == a)).OfType<PlayerRecord>().ToList())
                 {
-                    backend.Edits.Execute("Player", player.DisplayName, "Page save", () => fields += backend.Session.ClonePlayer(player, t, cloneParts));
-                    done++;
-                    if (backend.Players.Reload(t.Address) is { } fresh) { fresh.GameDate = backend.GameDate; ReplaceRow(fresh); }
+                    try
+                    {
+                        RegisterPlayerLabels(t);
+                        backend.Edits.Execute("Player", t.DisplayName, "Page save", () => fields += backend.Session.ClonePlayer(player, t, cloneParts));
+                        done++;
+                        if (backend.Players.Reload(t.Address) is { } fresh) { fresh.GameDate = backend.GameDate; ReplaceRow(fresh); }
+                    }
+                    catch (Exception ex) { failed.Add($"{t.DisplayName}: {UserMessage.For(ex)}"); }
                 }
-                catch (Exception ex) { failed.Add($"{t.DisplayName}: {UserMessage.For(ex)}"); }
             }
             status.Text = failed.Count == 0
                 ? Loc.F("Cloned {0} onto {1} player(s), {2} field(s). Continue in FM to see updates.", player.DisplayName, done, fields)

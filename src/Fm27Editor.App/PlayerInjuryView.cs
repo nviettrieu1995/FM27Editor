@@ -1,4 +1,5 @@
-﻿using Avalonia;
+﻿using System.Globalization;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Fm27Editor.Core.Players;
@@ -114,13 +115,14 @@ public sealed partial class MainWindow
         };
         _ = catalogue.ContinueWith(task => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
+            if (selected?.Address != player.Address) return;
             if (task.IsFaulted || task.Result.Types.Count == 0) return;
             var all = task.Result.Types;
             foreach (var row in rows)
             {
-                var selected = row.Type.SelectedItem as InjuryType;
+                var selectedType = row.Type.SelectedItem as InjuryType;
                 row.Type.ItemsSource = all;
-                row.Type.SelectedItem = selected is null ? null : all.FirstOrDefault(t => t.Id == selected.Id);
+                row.Type.SelectedItem = selectedType is null ? null : all.FirstOrDefault(t => t.Id == selectedType.Id);
             }
             add.IsEnabled = task.Result.Template is not null;
         }));
@@ -128,12 +130,12 @@ public sealed partial class MainWindow
         save.Click += (_, _) =>
         {
             var (template, types) = catalogue.IsCompletedSuccessfully ? catalogue.Result : (null, []);
-            foreach (var r in rows)
+            foreach (var r in rows.Where(x => !x.Removed))
             {
-                if (!ushort.TryParse(r.Minimum.Text, out ushort minimumDay) || minimumDay < 1 || !ushort.TryParse(r.Extra.Text, out _)) { status.Text = Loc.S("Injury: Minimum Days is 1 or more, Extra Days 0 or more"); return; }
+                if (!ushort.TryParse(r.Minimum.Text, NumberStyles.Integer, Inv, out ushort minimumDay) || minimumDay < 1 || !ushort.TryParse(r.Extra.Text, NumberStyles.Integer, Inv, out _)) { status.Text = Loc.S("Injury: Minimum Days is 1 or more, Extra Days 0 or more"); return; }
                 if (r.Injury is null && r.Type.SelectedItem is not InjuryType { Address: not 0 }) { status.Text = Loc.S("Injury: pick a type for the new injury"); return; }
             }
-            if (rows.Any(r => r.Injury is null) && template is null) { status.Text = Loc.S("Injury: no injury to build a new one from was found yet"); return; }
+            if (rows.Any(r => !r.Removed && r.Injury is null) && template is null) { status.Text = Loc.S("Injury: no injury to build a new one from was found yet"); return; }
             try
             {
                 backend.Edits.Execute("Player", player.DisplayName, "Page save", () =>
@@ -142,21 +144,21 @@ public sealed partial class MainWindow
                     PlayerInjury? Reread(ulong address) => session.ReadInjuries(player).FirstOrDefault(x => x.Address == address);
 
                     foreach (var r in rows.Where(r => r.Injury is not null && r.Removed))
-                        writer.Remove(player, Reread(r.Injury!.Address) ?? throw new StaleObjectException("The injury is gone"));
+                        writer.Remove(player, Reread(r.Injury!.Address) ?? throw new StaleObjectException(Loc.S("The injury is gone")));
 
                     foreach (var r in rows.Where(r => r.Injury is not null && !r.Removed && RowChanged(r)))
                     {
-                        var current = Reread(r.Injury!.Address) ?? throw new StaleObjectException("The injury is gone");
+                        var current = Reread(r.Injury!.Address) ?? throw new StaleObjectException(Loc.S("The injury is gone"));
                         if (r.Type.SelectedItem is InjuryType t && t.Id != current.TypeId && t.Address != 0)
                         {
                             writer.SetType(player, current, t);
-                            current = Reread(current.Address)!;
+                            current = Reread(current.Address) ?? throw new StaleObjectException(Loc.S("The injury is gone"));
                         }
-                        ushort min = ushort.Parse(r.Minimum.Text!), extra = ushort.Parse(r.Extra.Text!);
+                        ushort min = ushort.Parse(r.Minimum.Text!, Inv), extra = ushort.Parse(r.Extra.Text!, Inv);
                         if (min != current.MinimumDays || extra != current.ExtraDays)
                         {
                             writer.SetDuration(player, current, min, extra);
-                            current = Reread(current.Address)!;
+                            current = Reread(current.Address) ?? throw new StaleObjectException(Loc.S("The injury is gone"));
                         }
                         if (Treatment(r.Boxes) != current.Treatment) writer.SetTreatment(player, current, Treatment(r.Boxes));
                     }
@@ -165,7 +167,7 @@ public sealed partial class MainWindow
                     {
                         var type = (InjuryType)r.Type.SelectedItem!;
                         var made = session.AddInjury(player, template!, type, Treatment(r.Boxes));
-                        ushort min = ushort.Parse(r.Minimum.Text!), extra = ushort.Parse(r.Extra.Text!);
+                        ushort min = ushort.Parse(r.Minimum.Text!, Inv), extra = ushort.Parse(r.Extra.Text!, Inv);
                         if (min != made.MinimumDays || extra != made.ExtraDays) writer.SetDuration(player, made, min, extra);
                     }
                 });

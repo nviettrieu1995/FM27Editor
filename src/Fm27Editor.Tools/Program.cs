@@ -2478,7 +2478,8 @@ int AllocCommand(int bytes)
 {
     using var session = Attach(writable: true);
     Console.WriteLine($"writable {session.CanWrite}");
-    ulong address = session.Process.Allocate(bytes);
+    if (session.Process is not { } proc) { Console.Error.WriteLine("No writable process"); return 2; }
+    ulong address = proc.Allocate(bytes);
     Console.WriteLine($"allocated {bytes} bytes at 0x{address:X}");
     return 0;
 }
@@ -2706,7 +2707,7 @@ int UnhCommand(string clubName)
         Console.WriteLine($"{withList} players with motives, {active} with active ones");
         return 0;
     }
-    var club = session.LoadClubs(players).FirstOrDefault(c => c.Name.Equals(clubName, StringComparison.OrdinalIgnoreCase));
+    var club = session.LoadClubs(players).FirstOrDefault(c => c.Name?.Equals(clubName, StringComparison.OrdinalIgnoreCase) == true);
     if (club?.FirstTeam is not { } team) { Console.Error.WriteLine($"no club or first team named {clubName}"); return 2; }
     foreach (var p in session.ReadSquad(team.Address))
         foreach (var m in session.ReadUnhappiness(p))
@@ -5389,9 +5390,9 @@ int DealsProbeCommand(int clubId)
     ulong list = Q(club.Address + 0x18);
     Console.WriteLine($"{club.Name}: club 0x{club.Address:X} +0x18 -> 0x{list:X}");
     if (list == 0) return 0;
+    Span<byte> b = stackalloc byte[8];
     for (int i = 0; i < 4; i++)
     {
-        Span<byte> b = stackalloc byte[8];
         if (!memory.TryRead(list + (ulong)(i * 8), b)) break;
         Console.WriteLine($"  list+0x{i * 8:X} = 0x{BitConverter.ToUInt64(b):X}");
     }
@@ -5421,6 +5422,7 @@ int MsccFindCommand(string[] rest)
     var staff = session.Staff.LoadAll();
     Console.WriteLine($"{staff.Count} staff rows; looking for mscc in 0x{lo:X}..0x{hi:X}");
     int hits = 0;
+    Span<byte> one = stackalloc byte[1];
     foreach (var s in staff)
     {
         foreach (var (label, baseAddress) in new[] { ("staff", s.StaffAddress), ("person", s.Address) })
@@ -5433,7 +5435,6 @@ int MsccFindCommand(string[] rest)
             Console.WriteLine($"  {s.DisplayName,-28} id {s.Id,-9} {label} 0x{baseAddress:X} c 0x{c:X} mscc 0x{mscc:X}");
             foreach (int offset in new[] { 4586, 4587, 4588, 4589, 4590, 4591, 4595, 4596, 4597, 4598, 4599, 4600, 4605, 4606 })
             {
-                Span<byte> one = stackalloc byte[1];
                 if (memory.TryRead(mscc + (ulong)offset, one)) Console.Write($" {one[0]}");
             }
             Console.WriteLine();
@@ -5461,9 +5462,9 @@ int MsccScanCommand(int clubId)
     {
         if (candidate < 0x10000) return;
         var bytes = new byte[offsets.Length];
+        Span<byte> one = stackalloc byte[1];
         for (int i = 0; i < offsets.Length; i++)
         {
-            Span<byte> one = stackalloc byte[1];
             if (!memory.TryRead(candidate + (ulong)offsets[i], one)) return;
             bytes[i] = one[0];
         }
@@ -5526,7 +5527,7 @@ int StaffAllowCommand(int clubId, string[] rest)
     var managers = explicitHuman != 0 ? [] : session.Staff.LoadAll().Where(x => x.JobCode == 16).ToArray();
     var near = managers.Where(x => x.Club is not null
         && (x.Club.DisplayName.Contains("Man", StringComparison.OrdinalIgnoreCase)
-            || x.Club.DisplayName.Contains(club.Name, StringComparison.OrdinalIgnoreCase))).Take(6).ToArray();
+            || (club.Name is not null && x.Club.DisplayName.Contains(club.Name, StringComparison.OrdinalIgnoreCase)))).Take(6).ToArray();
     foreach (var candidate in near)
         Console.WriteLine($"  manager candidate: {candidate.DisplayName} club '{candidate.Club?.DisplayName}' 0x{candidate.Address:X}");
     var manager = explicitHuman != 0
@@ -5541,12 +5542,14 @@ int StaffAllowCommand(int clubId, string[] rest)
         ulong mscc = c == 0 ? 0 : Q(c + 0x370);
         Console.WriteLine($"manager {manager.DisplayName} 0x{manager.Address:X}: obj 0x{obj:X} c 0x{c:X} mscc 0x{mscc:X}");
         if (mscc != 0)
+        {
+            Span<byte> one = stackalloc byte[1];
             foreach (var (role, offset) in roles)
             {
-                Span<byte> one = stackalloc byte[1];
                 if (session.Memory.TryRead(mscc + (ulong)offset, one))
                     Console.WriteLine($"  [human] {role,-28} +{offset}  {one[0]}");
             }
+        }
     }
     else Console.WriteLine("no manager staff row found for this club");
 

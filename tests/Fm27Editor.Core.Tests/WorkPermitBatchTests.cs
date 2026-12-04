@@ -114,7 +114,7 @@ public class WorkPermitBatchTests
         var all = Records().SelectMany(p => table.Read(p, _ => "Testland")).ToArray();
         Assert.Equal(3, all.Length); // 2 new + 1 pre-existing, no duplicates
         Assert.All(all.Where(g => g.Year == 2027), g => Assert.Equal(_nation, g.Nation));
-        Assert.Single(all.Where(g => g.Year == 2026));
+        Assert.Single(all, g => g.Year == 2026);
         // Records stay sorted by person index.
         var persons = all.Select(g => BitConverter.ToInt32(_memory.Read(g.Record + 8, 4))).ToArray();
         Assert.Equal(persons.OrderBy(x => x).ToArray(), persons);

@@ -155,8 +155,18 @@ public sealed class FutureTransferReader(IProcessMemory memory, OffsetProfile pr
 /// Guarded writes for offered contracts and transfer dates: the contract or date record must be byte-for-byte as read; dates
 /// keep their flag bits (as FMRTE did); read-back.
 /// </summary>
-public sealed class FutureTransferWriter(IProcessMemory memory, OffsetProfile profile, ulong moduleBase)
+public sealed class FutureTransferWriter
 {
+    readonly IProcessMemory memory;
+    readonly OffsetProfile profile;
+
+    public FutureTransferWriter(IProcessMemory memory, OffsetProfile profile, ulong moduleBase)
+    {
+        this.memory = memory;
+        this.profile = profile;
+        _ = moduleBase;
+    }
+
     public void SetContract(OfferContract contract, OfferContractFields f)
     {
         var o = profile.FutureTransfers ?? throw new InvalidOperationException("Profile has no future transfer offsets");

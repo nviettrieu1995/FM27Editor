@@ -41,6 +41,32 @@ public sealed partial class MainWindow
         massEditWindow.Show(this);
     }
 
+    internal void OpenMassEditForClubs(IReadOnlyList<ClubEntry> targets)
+    {
+        if (massEditWindow is { } open)
+        {
+            open.SetClubTargets(targets);
+            open.Activate();
+            return;
+        }
+        massEditWindow = new MassEditWindow(this);
+        massEditWindow.SetClubTargets(targets);
+        massEditWindow.Show(this);
+    }
+
+    internal void OpenMassEditForStaff(IReadOnlyList<StaffRecord> targets)
+    {
+        if (massEditWindow is { } open)
+        {
+            open.SetStaffTargets(targets);
+            open.Activate();
+            return;
+        }
+        massEditWindow = new MassEditWindow(this);
+        massEditWindow.SetStaffTargets(targets);
+        massEditWindow.Show(this);
+    }
+
     internal void MassEditClosed(MassEditWindow window)
     {
         if (ReferenceEquals(massEditWindow, window)) massEditWindow = null;

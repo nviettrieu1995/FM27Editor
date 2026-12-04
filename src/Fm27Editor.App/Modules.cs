@@ -68,6 +68,8 @@ public sealed record PlayerFilter
     public IReadOnlyList<AttributeThreshold> AttributeThresholds { get; init; } = [];
     public string? RoleCode { get; init; }
     public double? MinRoleScore { get; init; }
+    public string? ShortlistId { get; init; }
+    public IReadOnlySet<int>? ShortlistPlayerIds { get; init; }
     public Fm27Editor.Core.Offsets.Gender? Gender { get; init; }
     public bool ExcludeWomenClubs { get; init; }
 }
@@ -250,8 +252,39 @@ public static class FilterPresetStore
 
 public sealed class PlayersModule : IEditorModule
 {
-    static readonly CompareInfo Compare = CultureInfo.InvariantCulture.CompareInfo;
-    const CompareOptions IgnoreCaseAndAccents = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+    internal static string FoldSearchText(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        bool ascii = true;
+        bool hasUpper = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c >= 128) { ascii = false; break; }
+            if ((uint)(c - 'A') <= ('Z' - 'A')) hasUpper = true;
+        }
+        if (ascii)
+        {
+            return !hasUpper ? text : string.Create(text.Length, text, static (dst, src) =>
+            {
+                for (int i = 0; i < src.Length; i++)
+                {
+                    char c = src[i];
+                    dst[i] = (uint)(c - 'A') <= ('Z' - 'A') ? (char)(c + 32) : c;
+                }
+            });
+        }
+        string decomposed = text.Normalize(System.Text.NormalizationForm.FormD);
+        Span<char> buffer = decomposed.Length <= 256 ? stackalloc char[decomposed.Length] : new char[decomposed.Length];
+        int len = 0;
+        for (int i = 0; i < decomposed.Length; i++)
+        {
+            char c = decomposed[i];
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                buffer[len++] = c;
+        }
+        return new string(buffer[..len]).ToLowerInvariant();
+    }
 
     public string Title => "Players";
     public IReadOnlyList<ColumnDescriptor> Columns { get; } =
@@ -280,13 +313,24 @@ public sealed class PlayersModule : IEditorModule
     {
         var p = (PlayerRecord)row;
         string trimmed = query.Trim();
-        if (ContainsText(p.DisplayName, trimmed) || ContainsText(p.FullName ?? "", trimmed)
-            || (trimmed.Length > 0 && p.Id?.ToString(CultureInfo.InvariantCulture).Contains(trimmed, StringComparison.Ordinal) == true))
+        if (trimmed.Length == 0) return p.DisplayName.Length > 0 || !string.IsNullOrEmpty(p.FullName);
+        string folded = FoldSearchText(trimmed);
+        string name = FoldSearchText(p.DisplayName);
+        string fullName = FoldSearchText(p.FullName);
+        if (name.Contains(folded, StringComparison.Ordinal) || fullName.Contains(folded, StringComparison.Ordinal)
+            || (p.Id is { } id && id.ToString(CultureInfo.InvariantCulture).Contains(trimmed, StringComparison.Ordinal)))
             return true;
         // Otherwise every word must appear in the name, club or nationality ("arsenal england", "haaland city").
-        var words = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return words.Length > 0 && words.All(w => ContainsText(p.DisplayName, w) || ContainsText(p.FullName ?? "", w)
-            || ContainsText(p.ClubName, w) || ContainsText(p.NationalityName, w) || ContainsText(p.Nationality?.ShortName ?? "", w));
+        var words = folded.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return false;
+        string club = FoldSearchText(p.ClubName);
+        string nat = FoldSearchText(p.NationalityName);
+        string natShort = FoldSearchText(p.Nationality?.ShortName);
+        return words.All(w => name.Contains(w, StringComparison.Ordinal)
+            || fullName.Contains(w, StringComparison.Ordinal)
+            || club.Contains(w, StringComparison.Ordinal)
+            || nat.Contains(w, StringComparison.Ordinal)
+            || natShort.Contains(w, StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -313,26 +357,36 @@ public sealed class PlayersModule : IEditorModule
             return false;
         if (filter.ExcludeWomenClubs && p.Club?.Gender == Fm27Editor.Core.Offsets.Gender.Women)
             return false;
+        if (filter.ShortlistPlayerIds is { } shortlistIds && (p.Id is not { } slId || !shortlistIds.Contains(slId)))
+            return false;
         if (!string.IsNullOrWhiteSpace(filter.NameQuery) && !Matches(p, filter.NameQuery.Trim()))
             return false;
         if (!string.IsNullOrWhiteSpace(filter.Club))
         {
-            var c = filter.Club.Trim();
-            if (!ContainsText(p.ClubName, c) && !ContainsText(p.Club?.Name ?? "", c))
+            var c = FoldSearchText(filter.Club.Trim());
+            if (!FoldSearchText(p.ClubName).Contains(c, StringComparison.Ordinal)
+                && !FoldSearchText(p.Club?.Name).Contains(c, StringComparison.Ordinal))
                 return false;
         }
         if (!string.IsNullOrWhiteSpace(filter.Nationality))
         {
-            var n = filter.Nationality.Trim();
-            if (!ContainsText(p.NationalityName, n) && !ContainsText(p.Nationality?.ShortName ?? "", n))
+            var n = FoldSearchText(filter.Nationality.Trim());
+            if (!FoldSearchText(p.NationalityName).Contains(n, StringComparison.Ordinal)
+                && !FoldSearchText(p.Nationality?.ShortName).Contains(n, StringComparison.Ordinal))
                 return false;
         }
         if (!string.IsNullOrWhiteSpace(filter.Division))
         {
-            var d = filter.Division.Trim();
-            if (!ContainsText(p.DivisionName, d) && !ContainsText(p.Division?.Name ?? "", d))
+            var d = FoldSearchText(filter.Division.Trim());
+            if (!FoldSearchText(p.DivisionName).Contains(d, StringComparison.Ordinal)
+                && !FoldSearchText(p.Division?.Name).Contains(d, StringComparison.Ordinal))
                 return false;
         }
+        return MatchesNonTextFilter(p, filter);
+    }
+
+    internal static bool MatchesNonTextFilter(PlayerRecord p, PlayerFilter filter)
+    {
         if (filter.TeamClubAddress is { } teamClub && (p.Club is null || p.Club.Address != teamClub))
             return false;
         if (filter.ContractStatus is { } status && !MatchesContractStatus(p, status))
@@ -474,46 +528,133 @@ public sealed class PlayersModule : IEditorModule
         desc
             ? src.OrderBy(p => string.IsNullOrEmpty(key(p)) ? 1 : 0).ThenByDescending(key, StringComparer.InvariantCultureIgnoreCase)
             : src.OrderBy(p => string.IsNullOrEmpty(key(p)) ? 1 : 0).ThenBy(key, StringComparer.InvariantCultureIgnoreCase);
-
-    static bool ContainsText(string haystack, string needle) =>
-        !string.IsNullOrEmpty(haystack) && Compare.IndexOf(haystack, needle, IgnoreCaseAndAccents) >= 0;
 }
 
 /// <summary>Keeps the sort order while filters change; replacing the source or sort invalidates it.</summary>
 public sealed class PlayerSearchIndex
 {
+    readonly record struct IndexedPlayer(
+        PlayerRecord Player,
+        string FoldedName,
+        string FoldedFullName,
+        string FoldedClub,
+        string FoldedClubName,
+        string FoldedNationality,
+        string FoldedNationalityShort,
+        string FoldedDivision,
+        string FoldedDivisionName,
+        string IdString);
+
+    sealed class IndexSnapshot(IReadOnlyList<object> source, PlayerSortSpec sort, IndexedPlayer[] entries)
+    {
+        public IReadOnlyList<object> Source { get; } = source;
+        public PlayerSortSpec Sort { get; } = sort;
+        public IndexedPlayer[] Entries { get; } = entries;
+    }
+
     readonly object gate = new();
-    IReadOnlyList<object>? source;
-    PlayerSortSpec? sort;
-    IReadOnlyList<PlayerRecord> ordered = [];
+    IndexSnapshot? snapshot;
 
     /// <summary>Releases the previous save, including when reconnecting does not produce a new source.</summary>
     internal void Clear()
     {
-        lock (gate) { source = null; sort = null; ordered = []; }
+        lock (gate) Volatile.Write(ref snapshot, null);
     }
 
     public IReadOnlyList<PlayerRecord> Filter(IReadOnlyList<object> rows, PlayersModule module, PlayerFilter filter, PlayerSortSpec order, CancellationToken cancellationToken = default)
     {
-        lock (gate)
+        cancellationToken.ThrowIfCancellationRequested();
+        var snap = Volatile.Read(ref snapshot);
+        if (snap is null || !ReferenceEquals(snap.Source, rows) || snap.Sort != order)
+        {
+            lock (gate)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                snap = snapshot;
+                if (snap is null || !ReferenceEquals(snap.Source, rows) || snap.Sort != order)
+                {
+                    var sorted = module.FilterAndSort(rows.OfType<PlayerRecord>(), new PlayerFilter(), order);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var entries = new IndexedPlayer[sorted.Count];
+                    for (int i = 0; i < sorted.Count; i++)
+                    {
+                        if ((i & 255) == 0) cancellationToken.ThrowIfCancellationRequested();
+                        var p = sorted[i];
+                        entries[i] = new IndexedPlayer(
+                            p,
+                            PlayersModule.FoldSearchText(p.DisplayName),
+                            PlayersModule.FoldSearchText(p.FullName),
+                            PlayersModule.FoldSearchText(p.ClubName),
+                            PlayersModule.FoldSearchText(p.Club?.Name),
+                            PlayersModule.FoldSearchText(p.NationalityName),
+                            PlayersModule.FoldSearchText(p.Nationality?.ShortName),
+                            PlayersModule.FoldSearchText(p.DivisionName),
+                            PlayersModule.FoldSearchText(p.Division?.Name),
+                            p.Id is { } id ? id.ToString(CultureInfo.InvariantCulture) : "");
+                    }
+                    snap = new IndexSnapshot(rows, order, entries);
+                    Volatile.Write(ref snapshot, snap);
+                }
+            }
+        }
+
+        string? rawName = string.IsNullOrWhiteSpace(filter.NameQuery) ? null : filter.NameQuery.Trim();
+        string? foldedName = rawName is not null ? PlayersModule.FoldSearchText(rawName) : null;
+        string[]? nameWords = foldedName is not null ? foldedName.Split(' ', StringSplitOptions.RemoveEmptyEntries) : null;
+        string? clubQuery = string.IsNullOrWhiteSpace(filter.Club) ? null : PlayersModule.FoldSearchText(filter.Club.Trim());
+        string? nationQuery = string.IsNullOrWhiteSpace(filter.Nationality) ? null : PlayersModule.FoldSearchText(filter.Nationality.Trim());
+        string? divisionQuery = string.IsNullOrWhiteSpace(filter.Division) ? null : PlayersModule.FoldSearchText(filter.Division.Trim());
+
+        var result = new List<PlayerRecord>();
+        var items = snap.Entries;
+        for (int i = 0; i < items.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!ReferenceEquals(source, rows) || sort != order)
-            {
-                var sorted = module.FilterAndSort(rows.OfType<PlayerRecord>(), new PlayerFilter(), order);
-                cancellationToken.ThrowIfCancellationRequested();
-                ordered = sorted;
-                source = rows;
-                sort = order;
-            }
-            var result = new List<PlayerRecord>();
-            foreach (var player in ordered)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (module.MatchesFilter(player, filter)) result.Add(player);
-            }
-            return result;
+            ref readonly var entry = ref items[i];
+            var p = entry.Player;
+            if (filter.Gender is { } gender && p.Gender != gender)
+                continue;
+            if (filter.ExcludeWomenClubs && p.Club?.Gender == Fm27Editor.Core.Offsets.Gender.Women)
+                continue;
+            if (filter.ShortlistPlayerIds is { } slIds && (p.Id is not { } spId || !slIds.Contains(spId)))
+                continue;
+            if (foldedName is not null && !MatchesIndexedName(in entry, rawName!, foldedName, nameWords!))
+                continue;
+            if (clubQuery is not null
+                && !entry.FoldedClub.Contains(clubQuery, StringComparison.Ordinal)
+                && !entry.FoldedClubName.Contains(clubQuery, StringComparison.Ordinal))
+                continue;
+            if (nationQuery is not null
+                && !entry.FoldedNationality.Contains(nationQuery, StringComparison.Ordinal)
+                && !entry.FoldedNationalityShort.Contains(nationQuery, StringComparison.Ordinal))
+                continue;
+            if (divisionQuery is not null
+                && !entry.FoldedDivision.Contains(divisionQuery, StringComparison.Ordinal)
+                && !entry.FoldedDivisionName.Contains(divisionQuery, StringComparison.Ordinal))
+                continue;
+            if (PlayersModule.MatchesNonTextFilter(p, filter))
+                result.Add(p);
         }
+        return result;
+    }
+
+    static bool MatchesIndexedName(in IndexedPlayer entry, string rawQuery, string foldedQuery, string[] words)
+    {
+        if (entry.FoldedName.Contains(foldedQuery, StringComparison.Ordinal)
+            || entry.FoldedFullName.Contains(foldedQuery, StringComparison.Ordinal)
+            || (entry.IdString.Length > 0 && entry.IdString.Contains(rawQuery, StringComparison.Ordinal)))
+            return true;
+        if (words.Length == 0) return false;
+        foreach (var w in words)
+        {
+            if (!entry.FoldedName.Contains(w, StringComparison.Ordinal)
+                && !entry.FoldedFullName.Contains(w, StringComparison.Ordinal)
+                && !entry.FoldedClub.Contains(w, StringComparison.Ordinal)
+                && !entry.FoldedNationality.Contains(w, StringComparison.Ordinal)
+                && !entry.FoldedNationalityShort.Contains(w, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
     }
 }
 

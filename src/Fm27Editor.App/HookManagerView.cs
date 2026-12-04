@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         var history = new List<AcademySnapshot>();
         HookTarget? picked = null;
         GoldenGenerationSettings? installed = null;
-        bool syncing = false, firstSync = true, scopeTouched = false;
+        bool syncing = false, firstSync = true, scopeTouched = false, closed = false;
         Window? window = null;
         Dictionary<GoldenGenerationScope, IReadOnlyList<HookTarget>> catalogues = new();
 
@@ -315,7 +315,7 @@ public sealed partial class MainWindow
             bool done = false;
             void Apply()
             {
-                if (done) return;
+                if (done || closed || !ReferenceEquals(backend.Data?.Session, session) || backend.SaveChanged) return;
                 if (ParseSpeed(box.Text) is not { } multiplier || multiplier != 0 && !AcceleratedDevelopment.IsAllowedMultiplier(multiplier))
                 {
                     status.Text = Loc.F("Development speed: enter {0} to {1} with at most one decimal (1 = normal).", AcceleratedDevelopment.MinMultiplier.ToString(CultureInfo.InvariantCulture), AcceleratedDevelopment.MaxMultiplier);
@@ -338,6 +338,7 @@ public sealed partial class MainWindow
             box.LostFocus += (_, _) => Dispatcher.UIThread.Post(Apply);
             remove.Click += (_, _) =>
             {
+                if (closed || !ReferenceEquals(backend.Data?.Session, session) || backend.SaveChanged) return;
                 done = true;
                 try
                 {
@@ -353,15 +354,19 @@ public sealed partial class MainWindow
 
         async Task RefreshAsync()
         {
+            if (closed || !ReferenceEquals(backend.Data?.Session, session) || backend.SaveChanged) return;
             try
             {
                 var result = await Task.Run(() =>
                 {
+                    if (closed || !ReferenceEquals(backend.Data?.Session, session) || backend.SaveChanged)
+                        throw new OperationCanceledException();
                     var a = academy.Read();
                     var d = accel.Read();
                     var g = d is null ? new List<SpeedGroup>() : SpeedGroups(d.Players);
                     return (a, d, g);
                 });
+                if (closed || !ReferenceEquals(backend.Data?.Session, session) || backend.SaveChanged) return;
                 var (a, d, groups) = result;
                 syncing = true;
                 try
@@ -595,7 +600,7 @@ public sealed partial class MainWindow
             },
         };
         gameplayToolsWindow = window;
-        window.Closed += (_, _) => gameplayToolsWindow = null;
+        window.Closed += (_, _) => { closed = true; gameplayToolsWindow = null; };
         window.Show(this);
 
         _ = Task.Run(() =>
@@ -617,6 +622,7 @@ public sealed partial class MainWindow
             return result;
         }).ContinueWith(t => Dispatcher.UIThread.Post(async () =>
         {
+            if (closed || !ReferenceEquals(backend.Data?.Session, session) || backend.SaveChanged) return;
             if (t.Exception is { } ex) { academyState.Text = UserMessage.For(ex.InnerException ?? ex); return; }
             catalogues = t.Result;
             UpdatePicker();

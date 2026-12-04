@@ -86,7 +86,17 @@ public sealed partial class MainWindow
         };
         openFolder.Click += (_, _) =>
         {
-            if (folder is not null) Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+            if (folder is null) return;
+            try
+            {
+                var psi = OperatingSystem.IsWindows()
+                    ? new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true }
+                    : OperatingSystem.IsMacOS()
+                        ? new ProcessStartInfo("open", $"\"{folder}\"") { UseShellExecute = true }
+                        : new ProcessStartInfo(folder) { UseShellExecute = true };
+                Process.Start(psi);
+            }
+            catch (Exception ex) { result.Text = UserMessage.For(ex); }
         };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { create, openFolder } };
         var window = new Window

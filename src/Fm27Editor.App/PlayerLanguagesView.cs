@@ -12,7 +12,7 @@ public sealed partial class MainWindow
     Control LanguagesPanel(PlayerRecord player) => LanguagesPanel(backend.Session.Owner(player), RenderEditor);
 
     /// <summary>FMRTE's Languages tab for a player or a staff member (same list on the person).</summary>
-    Control LanguagesPanel(PersonOwner player, Action rerender)
+    Control LanguagesPanel(PersonOwner player, Action rerender, string ownerKind = "Player")
     {
         var panel = new StackPanel { Spacing = 8, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
         var languages = backend.Session.ReadLanguages(player);
@@ -24,7 +24,7 @@ public sealed partial class MainWindow
         void Change(Action change, string done)
         {
             if (Pending()) { status.Text = Loc.S("Save the language edits first"); return; }
-            try { backend.Edits.Execute("Person", player.Name, "Languages", change); status.Text = done; rerender(); }
+            try { backend.Edits.Execute(ownerKind, player.Name, "Languages", change); status.Text = done; rerender(); }
             catch (Exception ex) { status.Text = UserMessage.For(ex); }
         }
 
@@ -77,7 +77,7 @@ public sealed partial class MainWindow
             try
             {
                 var session = backend.Session;
-                backend.Edits.Execute("Player", player.Name, "Page save", () => { var writer = new LanguageWriter(session.Memory, session.Profile, session.Game.ModuleBase); foreach (var c in changes) writer.SetValue(player, c.Language, c.Value); });
+                backend.Edits.Execute(ownerKind, player.Name, "Page save", () => { var writer = new LanguageWriter(session.Memory, session.Profile, session.Game.ModuleBase); foreach (var c in changes) writer.SetValue(player, c.Language, c.Value); });
                 status.Text = Loc.S("Saved languages. Continue in FM to see updates.");
                 rerender();
             }

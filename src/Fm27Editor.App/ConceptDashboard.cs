@@ -6,13 +6,26 @@ namespace Fm27Editor.App;
 /// <summary>Reference composition: profile / attributes / scouting, with explicit compact layouts.</summary>
 internal sealed class ConceptDashboard : Panel
 {
-    const double Gap = 14;
+    const double Gap = UiTokens.SpaceMd;
     /// <summary>Cards that share a row take the row's height.</summary>
     public bool EqualHeights { get; init; }
-    double Height(Control child, double row) => EqualHeights ? row : child.DesiredSize.Height;
-    (double Left, double Centre, double Right, int Mode) Layout(double width) => width >= 1200
-        ? (Math.Clamp(width * .22, 240, 320), width - Math.Clamp(width * .22, 240, 320) - Math.Clamp(width * .31, 330, 480) - Gap * 2, Math.Clamp(width * .31, 330, 480), 3)
-        : width >= 780 ? (218, width - 218 - Gap, width, 2) : (width, width, width, 1);
+    double ChildHeight(Control child, double row) => EqualHeights ? row : child.DesiredSize.Height;
+    (double Left, double Centre, double Right, int Mode) Layout(double width)
+    {
+        width = Math.Max(0, width);
+        if (width >= 1200)
+        {
+            double left = Math.Clamp(width * 0.22, 240, 320);
+            double right = Math.Clamp(width * 0.31, 330, 480);
+            return (left, Math.Max(0, width - left - right - Gap * 2), right, 3);
+        }
+        if (width >= 950)
+        {
+            double left = Math.Clamp(width * 0.28, 250, 320);
+            return (left, Math.Max(0, width - left - Gap), width, 2);
+        }
+        return (width, width, width, 1);
+    }
     protected override Size MeasureOverride(Size available)
     {
         double width = double.IsFinite(available.Width) ? available.Width : 1440;
@@ -32,14 +45,14 @@ internal sealed class ConceptDashboard : Panel
         if (mode == 3)
         {
             double row = Children.Max(c => c.DesiredSize.Height);
-            Children[0].Arrange(new Rect(0, 0, left, Height(Children[0], row)));
-            Children[1].Arrange(new Rect(left + Gap, 0, centre, Height(Children[1], row)));
-            Children[2].Arrange(new Rect(left + centre + Gap * 2, 0, right, Height(Children[2], row)));
+            Children[0].Arrange(new Rect(0, 0, left, ChildHeight(Children[0], row)));
+            Children[1].Arrange(new Rect(left + Gap, 0, centre, ChildHeight(Children[1], row)));
+            Children[2].Arrange(new Rect(left + centre + Gap * 2, 0, right, ChildHeight(Children[2], row)));
         }
         else if (mode == 2)
         {
-            Children[0].Arrange(new Rect(0, 0, left, Height(Children[0], top)));
-            Children[1].Arrange(new Rect(left + Gap, 0, centre, Height(Children[1], top)));
+            Children[0].Arrange(new Rect(0, 0, left, ChildHeight(Children[0], top)));
+            Children[1].Arrange(new Rect(left + Gap, 0, centre, ChildHeight(Children[1], top)));
             Children[2].Arrange(new Rect(0, top + Gap, right, Children[2].DesiredSize.Height));
         }
         else

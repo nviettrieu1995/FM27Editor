@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Fm27Editor.Core.Players;
+using Fm27Editor.Core.Staff;
 
 namespace Fm27Editor.App;
 
@@ -14,6 +15,7 @@ public sealed partial class MainWindow
 {
     readonly ContentControl tacticsRatingModule = new();
     IReadOnlyList<object>? tacticsRatingRows;
+    LoadedGameData? tacticsRatingData;
 
     internal sealed record SlotPick(ScoutSlot Slot, RoleDefinition Role, PlayerRecord? Player, double Score, double? Backup, PlayerRecord? BackupPlayer = null);
     internal sealed record TacticsScore(IReadOnlyList<SlotPick> Picks, double Defence, double Midfield, double Attack, double Overall, double StyleFit, double Depth);
@@ -29,21 +31,30 @@ public sealed partial class MainWindow
     /// Greedy best XI: slots are filled in the order that leaves the fewest good options, each with the highest-rated unused
     /// player; the backup is the best player left for that slot. Unfilled slots score 0.
     /// </summary>
-    internal static TacticsScore RateTactics(IReadOnlyList<PlayerRecord> squad, ScoutFormation formation, TacticalStyle style)
+    internal static TacticsScore RateTactics(IReadOnlyList<PlayerRecord> squad, ScoutFormation formation, TacticalStyle style) =>
+        RateTactics(squad, formation, style, bestRolePerSlot: false);
+
+    internal static TacticsScore RateTactics(IReadOnlyList<PlayerRecord> squad, ScoutFormation formation, TacticalStyle style, bool bestRolePerSlot)
     {
         var used = new HashSet<ulong>();
         var scored = formation.Slots.Select(slot =>
         {
-            var role = RoleScores.All.Single(r => r.Code == slot.RoleCode);
-            var options = squad.Select(p => (Player: p, Score: TacticalScout.Rate(p, role, slot.Position, style).Score)).OrderByDescending(o => o.Score).ToArray();
-            return (Slot: slot, Role: role, Options: options);
+            var defaultRole = RoleScores.All.Single(r => r.Code == slot.RoleCode);
+            var options = squad.Select(p =>
+            {
+                var (role, rating) = bestRolePerSlot
+                    ? TacticalScout.BestRoleFor(p, slot.Position, style)
+                    : (defaultRole, TacticalScout.Rate(p, defaultRole, slot.Position, style));
+                return (Player: p, Role: role, Score: rating.Score);
+            }).OrderByDescending(o => o.Score).ToArray();
+            return (Slot: slot, DefaultRole: defaultRole, Options: options);
         }).OrderBy(s => s.Options.Count(o => o.Score >= 65)).ToArray();
         var picks = new List<SlotPick>();
-        foreach (var (slot, role, options) in scored)
+        foreach (var (slot, defaultRole, options) in scored)
         {
             var best = options.FirstOrDefault(o => !used.Contains(o.Player.Address));
             if (best.Player is { } chosen) used.Add(chosen.Address);
-            picks.Add(new(slot, role, best.Player, best.Player is null ? 0 : best.Score, null));
+            picks.Add(new(slot, best.Player is null ? defaultRole : best.Role, best.Player, best.Player is null ? 0 : best.Score, null));
         }
         // Backups after the XI is fixed, so depth measures the bench rather than competing with starters.
         picks = picks.Select(p => scored.First(s => s.Slot.Id == p.Slot.Id).Options.FirstOrDefault(o => !used.Contains(o.Player.Address)) is { Player: not null } b
@@ -58,35 +69,61 @@ public sealed partial class MainWindow
 
     void EnsureTacticsRatingModule()
     {
-        if (tacticsRatingModule.Content is not null && ReferenceEquals(rows, tacticsRatingRows)) return;
+        if (tacticsRatingModule.Content is not null && ReferenceEquals(rows, tacticsRatingRows) && ReferenceEquals(backend.Data, tacticsRatingData)) return;
         tacticsRatingRows = rows;
+        tacticsRatingData = backend.Data;
         tacticsRatingModule.Content = ScoutPlayers().Count == 0
-            ? new Border { Padding = new Thickness(20), Child = ScoutText(Loc.T("Load game data to rate tactics.", "Tải dữ liệu Game để chấm điểm chiến thuật.")) }
+            ? new Border { Padding = new Thickness(UiTokens.SpaceXl), Child = ScoutText(Loc.T("Load game data to rate tactics.", "Tải dữ liệu Game để chấm điểm chiến thuật.")) }
             : new ScrollViewer { Content = TacticsRatingPanel(), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
     }
 
     Control TacticsRatingPanel()
     {
-        var all = ScoutPlayers().Where(p => p.Gender != Fm27Editor.Core.Offsets.Gender.Women && p.Club is not null).ToArray();
-        var clubs = all.GroupBy(p => p.Club!.Address).Select(g => new ScoutClub(g.First().ClubName, g.First())).OrderBy(c => c.Name).ToArray();
-        var squads = all.GroupBy(p => p.Club!.Address).ToDictionary(g => g.Key, g => (IReadOnlyList<PlayerRecord>)g.ToArray());
+        var rawPlayers = ScoutPlayers().Where(p => p.Club is not null).ToArray();
+        var nonWomen = rawPlayers.Where(p => p.Gender != Fm27Editor.Core.Offsets.Gender.Women && p.Club?.Gender != Fm27Editor.Core.Offsets.Gender.Women).ToArray();
+        var all = nonWomen.Length > 0 ? nonWomen : rawPlayers;
+        var clubs = all.GroupBy(p => p.Club!.Address).Select(g => new ScoutClub(g.First().ClubName, g.First())).OrderBy(c => c.Name).ToList();
+        var squads = rawPlayers
+            .GroupBy(p => p.Club!.Address)
+            .ToDictionary(
+                g => g.Key,
+                g =>
+                {
+                    var clubPlayers = g.ToArray();
+                    if (nonWomen.Length > 0 && g.First().Club?.Gender != Fm27Editor.Core.Offsets.Gender.Women)
+                    {
+                        var filtered = clubPlayers.Where(p => p.Gender != Fm27Editor.Core.Offsets.Gender.Women).ToArray();
+                        if (filtered.Length > 0) return (IReadOnlyList<PlayerRecord>)filtered;
+                    }
+                    return (IReadOnlyList<PlayerRecord>)clubPlayers;
+                });
 
+        bool suppressRender = false;
+        Action? requestRender = null;
         Control? communityHost = null;
         // Opponent scouting: the club's first-team head coach, his preferred formation and the style, instructions and roles his
         // tactical preferences and tendencies point to. The save is only read; the live tactic object is not decoded.
-        Control? CoachScout(ScoutClub club, ComboBox formation, ComboBox style)
+        Control? CoachScout(ScoutClub club, ComboBox formation, ComboBox style, Action<(StaffRecord Coach, IReadOnlyList<StaffTendency> Tendencies, CoachTacticRead Read)?> setScouted)
         {
-            Control Line(string text, IBrush brush) => new TextBlock { Text = text, FontSize = 12.5, Foreground = brush, TextWrapping = TextWrapping.Wrap };
+            Control Line(string text, IBrush brush) => new TextBlock { Text = text, FontSize = UiTokens.FontBody, Foreground = brush, TextWrapping = TextWrapping.Wrap };
+            setScouted(null);
             try
             {
                 if (backend.Data is not { } data || club.Representative.Club is not { } info) return null;
-                var coach = Fm27Editor.Core.Staff.StaffFormations.FirstTeamCoach(data.Staff, info.Address, club.Name);
+                var coach = StaffFormations.FirstTeamCoach(data.Staff, info.Address, club.Name);
                 if (coach is null) return Line(Loc.T("No head coach found for this club; set the tactic by hand.", "Không tìm thấy HLV trưởng của đội này, hãy tự chọn chiến thuật."), UiKit.TextSecondary);
-                var box = new StackPanel { Spacing = 6 };
-                box.Children.Add(new TextBlock { Text = Loc.T($"Coach: {coach.DisplayName}", $"HLV: {coach.DisplayName}"), FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary });
-                var codes = data.Session.StaffFormations.Read(coach);
-                var code = codes[0] != 0 ? codes[0] : codes[1];
-                var fmName = Fm27Editor.Core.Staff.StaffFormations.Codes.FirstOrDefault(c => c.Code == code && c.Code != 0).Name;
+                var box = new StackPanel { Spacing = UiTokens.SpaceSm };
+                box.Children.Add(new TextBlock { Text = Loc.T($"Coach: {coach.DisplayName}", $"HLV: {coach.DisplayName}"), FontSize = UiTokens.FontControl, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary });
+                byte[]? codes = null;
+                try { codes = data.Session.StaffFormations.Read(coach); }
+                catch (Exception) { }
+                var code = codes is { Length: >= 2 } ? (codes[0] != 0 ? codes[0] : codes[1]) : (byte)0;
+                var fmName = StaffFormations.Codes.FirstOrDefault(c => c.Code == code && c.Code != 0).Name;
+                IReadOnlyList<StaffTendency> tendencies = [];
+                try { tendencies = data.Session.StaffTendencies.Read(coach); }
+                catch (Exception) { }
+                var read = CoachTactics.Infer(coach, tendencies);
+                setScouted((coach, tendencies, read));
                 if (fmName is not null && ScoutFormations.FromFmName(fmName) is { } hit)
                 {
                     formation.SelectedItem = hit.Formation.Name;
@@ -94,32 +131,31 @@ public sealed partial class MainWindow
                         : Loc.T($"Formation: {fmName} (rated as {hit.Formation.Name})", $"Sơ đồ: {fmName} (chấm theo {hit.Formation.Name})"), UiKit.TextSecondary));
                 }
                 else box.Children.Add(Line(Loc.T("Preferred formation unreadable; pick it by hand.", "Chưa đọc được sơ đồ ưa thích, hãy tự chọn."), UiKit.TextSecondary));
-                var read = Fm27Editor.Core.Staff.CoachTactics.Infer(coach, data.Session.StaffTendencies.Read(coach));
                 style.SelectedItem = read.Style;
                 box.Children.Add(Line(Loc.T($"Style: {StyleName(read.Style)}", $"Lối đá: {StyleName(read.Style)}"), UiKit.TextSecondary));
-                void Group(string title, IReadOnlyList<Fm27Editor.Core.Staff.CoachTacticLine> items, int take)
+                void Group(string title, IReadOnlyList<CoachTacticLine> items, int take)
                 {
                     if (items.Count == 0) return;
-                    box.Children.Add(new TextBlock { Text = title, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, Margin = new Thickness(0, 4, 0, 0) });
+                    box.Children.Add(new TextBlock { Text = title, FontSize = UiTokens.FontBody, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, Margin = new Thickness(0, UiTokens.SpaceXs, 0, 0) });
                     foreach (var item in items.Take(take))
                         box.Children.Add(Line($"• {Loc.T(item.En, item.Vi)} ({item.Strength}/20)", UiKit.TextSecondary));
                 }
                 Group(Loc.T("Likely team instructions", "Chỉ đạo đội có thể dùng"), read.Instructions, 7);
                 Group(Loc.T("Likely key roles", "Vai trò chủ chốt có thể dùng"), read.Roles, 4);
-                box.Children.Add(new TextBlock { Text = Loc.T("Forecast from the coach's preferences and habits in the save, not his live match tactic.", "Dự đoán từ thiên hướng và thói quen của HLV trong save, không phải chiến thuật đang dùng trong trận."), FontSize = 11, FontStyle = FontStyle.Italic, Foreground = UiKit.TextSecondary, TextWrapping = TextWrapping.Wrap });
-                return new Border { Background = UiKit.Brush("#0B1A2C"), BorderBrush = UiKit.Brush("#1E3A5F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Child = box };
+                box.Children.Add(new TextBlock { Text = Loc.T("Forecast from the coach's preferences and habits in the save, not his live match tactic.", "Dự đoán từ thiên hướng và thói quen của HLV trong save, không phải chiến thuật đang dùng trong trận."), FontSize = UiTokens.FontCaption, FontStyle = FontStyle.Italic, Foreground = UiKit.TextSecondary, TextWrapping = TextWrapping.Wrap });
+                return new Border { Background = UiKit.Brush("#0B1A2C"), BorderBrush = UiKit.Brush("#1E3A5F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(UiTokens.SpaceMd, UiTokens.SpaceSm), Child = box };
             }
             catch (Exception ex) { return Line(UserMessage.For(ex), UiKit.TextSecondary); }
         }
         (Control Step, Action<bool> Done) StepCard(int n, string title, string hint, Control body)
         {
-            var num = new TextBlock { Text = n.ToString(), FontSize = 12, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var num = new TextBlock { Text = n.ToString(), FontSize = UiTokens.FontBody, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var dot = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = UiKit.Brush("#1D4ED8"), Child = num };
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { dot, new TextBlock { Text = title, FontSize = 14.5, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center } } };
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = UiTokens.SpaceSm, Children = { dot, new TextBlock { Text = title, FontSize = UiTokens.FontSection, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center } } };
             var card = new Border
             {
-                Background = UiKit.Brush("#0F2238"), BorderBrush = UiKit.Brush("#1E3A5F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 12),
-                Child = new StackPanel { Spacing = 10, Children = { head, new TextBlock { Text = hint, FontSize = 12, Foreground = UiKit.TextSecondary, TextWrapping = TextWrapping.Wrap }, body } },
+                Background = UiKit.Brush("#0F2238"), BorderBrush = UiKit.Brush("#1E3A5F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(UiTokens.SpaceLg, UiTokens.SpaceMd),
+                Child = new StackPanel { Spacing = UiTokens.SpaceSm, Children = { head, new TextBlock { Text = hint, FontSize = UiTokens.FontBody, Foreground = UiKit.TextSecondary, TextWrapping = TextWrapping.Wrap }, body } },
             };
             return (card, done =>
             {
@@ -128,27 +164,44 @@ public sealed partial class MainWindow
                 card.BorderBrush = UiKit.Brush(done ? "#166534" : "#1E3A5F");
             });
         }
-        static TextBlock Or() => new() { Text = Loc.T("or", "hoặc"), FontSize = 12, Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center };
-        (AutoCompleteBox Club, Control Note, ComboBox Formation, ComboBox Style, Func<ScoutClub?> GetClub, Func<ScoutFormation> GetFormation, Func<TacticalStyle> GetStyle, Action<Action> OnChange, Action<string, TacticalStyle> Set) Side(bool scoutCoach)
+        static TextBlock Or() => new() { Text = Loc.T("or", "hoặc"), FontSize = UiTokens.FontBody, Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center };
+        (AutoCompleteBox Club, Control Note, ComboBox Formation, ComboBox Style, Func<ScoutClub?> GetClub, Func<ScoutFormation> GetFormation, Func<TacticalStyle> GetStyle, Func<(StaffRecord Coach, IReadOnlyList<StaffTendency> Tendencies, CoachTacticRead Read)?> GetScoutedCoach, Action<Action> OnChange, Action<string, TacticalStyle> Set) Side(bool scoutCoach)
         {
-            var club = new AutoCompleteBox { ItemsSource = clubs, Watermark = Loc.T("Type a club name…", "Gõ tên CLB…"), FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 1, MinWidth = 220 };
-            var formation = new ComboBox { ItemsSource = ScoutFormations.All.Select(f => f.Name).ToArray(), SelectedIndex = 0, MinWidth = 110 };
-            var style = new ComboBox { ItemsSource = Enum.GetValues<TacticalStyle>(), SelectedItem = TacticalStyle.Balanced, MinWidth = 180 };
+            var club = new AutoCompleteBox { ItemsSource = clubs, Watermark = Loc.T("Type a club name…", "Gõ tên CLB…"), FilterMode = AutoCompleteFilterMode.ContainsOrdinal, MinimumPrefixLength = 1, MinWidth = 220, Height = UiTokens.ControlCompact, MinHeight = UiTokens.ControlCompact };
+            var formation = new ComboBox { ItemsSource = ScoutFormations.All.Select(f => f.Name).ToArray(), SelectedIndex = 0, MinWidth = 110, Height = UiTokens.ControlCompact, MinHeight = UiTokens.ControlCompact };
+            var style = new ComboBox { ItemsSource = Enum.GetValues<TacticalStyle>(), SelectedItem = TacticalStyle.Balanced, MinWidth = 180, Height = UiTokens.ControlCompact, MinHeight = UiTokens.ControlCompact };
             style.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<TacticalStyle>((s, _) => new TextBlock { Text = StyleName(s) });
             var note = new ContentControl { IsVisible = false };
+            (StaffRecord Coach, IReadOnlyList<StaffTendency> Tendencies, CoachTacticRead Read)? scoutedCoach = null;
             if (scoutCoach)
                 club.SelectionChanged += (_, _) =>
                 {
-                    note.Content = club.SelectedItem is ScoutClub picked ? CoachScout(picked, formation, style) : null;
-                    note.IsVisible = note.Content is not null;
+                    bool prev = suppressRender;
+                    suppressRender = true;
+                    try
+                    {
+                        note.Content = club.SelectedItem is ScoutClub picked ? CoachScout(picked, formation, style, s => scoutedCoach = s) : null;
+                        if (club.SelectedItem is not ScoutClub) scoutedCoach = null;
+                        note.IsVisible = note.Content is not null;
+                    }
+                    finally { suppressRender = prev; }
                 };
             return (club, note, formation, style, () => club.SelectedItem as ScoutClub, () => ScoutFormations.All.Single(f => f.Name == (string)formation.SelectedItem!), () => (TacticalStyle)style.SelectedItem!,
+                () => scoutedCoach,
                 changed => { club.SelectionChanged += (_, _) => changed(); formation.SelectionChanged += (_, _) => changed(); style.SelectionChanged += (_, _) => changed(); },
-                (name, s) => { formation.SelectedItem = name; style.SelectedItem = s; });
+                (name, s) =>
+                {
+                    bool changed = !Equals(formation.SelectedItem, name) || !Equals(style.SelectedItem, s);
+                    bool prev = suppressRender;
+                    suppressRender = true;
+                    try { formation.SelectedItem = name; style.SelectedItem = s; }
+                    finally { suppressRender = prev; }
+                    if (changed && !suppressRender) requestRender?.Invoke();
+                });
         }
         Button LoadFmfButton(ComboBox formation, TextBlock status)
         {
-            var b = new Button { Content = Loc.T("Load tactic (.fmf)…", "Tải chiến thuật (.fmf)…"), MinHeight = 32 };
+            var b = new Button { Content = Loc.T("Load tactic (.fmf)…", "Tải chiến thuật (.fmf)…"), Height = UiTokens.ControlCompact, MinHeight = UiTokens.ControlCompact };
             b.Click += async (_, _) =>
             {
                 try
@@ -166,7 +219,7 @@ public sealed partial class MainWindow
 
         // Step 1 — whose squad.
         var mineStatus = ScoutText(""); mineStatus.IsVisible = false;
-        var mineButton = new Button { Content = Loc.T("My team", "Đội của tôi"), MinHeight = 32, Classes = { "accent" } };
+        var mineButton = new Button { Content = Loc.T("My team", "Đội của tôi"), Height = UiTokens.ControlCompact, MinHeight = UiTokens.ControlCompact, Classes = { "accent" } };
         mineButton.Click += async (_, _) =>
         {
             mineButton.IsEnabled = false;
@@ -176,6 +229,28 @@ public sealed partial class MainWindow
                 if (backend.Data is not { } data) { Say(Loc.T("Load game data first.", "Tải dữ liệu Game trước đã.")); return; }
                 var managed = await Task.Run(() => ReadCurrentHumanManagers(data.Session).Where(m => m.Club is not null).Select(m => m.Club!.Address).ToHashSet());
                 var owned = clubs.Where(c => managed.Contains(c.Representative.Club!.Address)).ToArray();
+                if (owned.Length == 0 && managed.Count > 0)
+                {
+                    var extraManaged = rawPlayers
+                        .Where(p => managed.Contains(p.Club!.Address))
+                        .GroupBy(p => p.Club!.Address)
+                        .Select(g => new ScoutClub(g.First().ClubName, g.First()))
+                        .ToArray();
+                    if (extraManaged.Length > 0)
+                    {
+                        var extraLeagues = extraManaged.Select(e => e.Representative.DivisionName).Where(d => d.Length > 0).ToHashSet(StringComparer.Ordinal);
+                        var existing = clubs.Select(c => c.Representative.Club!.Address).ToHashSet();
+                        var added = rawPlayers
+                            .Where(p => !existing.Contains(p.Club!.Address)
+                                && (managed.Contains(p.Club!.Address) || (extraLeagues.Count > 0 && extraLeagues.Contains(p.DivisionName))))
+                            .GroupBy(p => p.Club!.Address)
+                            .Select(g => new ScoutClub(g.First().ClubName, g.First()));
+                        clubs = clubs.Concat(added).OrderBy(c => c.Name).ToList();
+                        mine.Club.ItemsSource = clubs;
+                        rival.Club.ItemsSource = clubs;
+                        owned = extraManaged;
+                    }
+                }
                 if (owned.Length == 1) { mine.Club.SelectedItem = owned[0]; mine.Club.Text = owned[0].Name; Say(""); }
                 else Say(owned.Length == 0 ? Loc.T("No team managed by a human player was found.", "Chưa tìm thấy đội nào do người chơi dẫn dắt.") : Loc.T("Several human-managed teams: ", "Có nhiều đội do người chơi dẫn: ") + string.Join(", ", owned.Select(c => c.Name)));
             }
@@ -183,35 +258,46 @@ public sealed partial class MainWindow
             finally { mineButton.IsEnabled = true; }
         };
         var step1 = StepCard(2, Loc.T("Pick your team", "Chọn đội của bạn"), Loc.T("The squad whose players get rated.", "Đội có cầu thủ sẽ được chấm điểm."),
-            new StackPanel { Spacing = 8, Children = {
-                new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { mineButton, Or(), mine.Club } }, mineStatus } });
+            new StackPanel { Spacing = UiTokens.SpaceSm, Children = {
+                new WrapPanel { ItemSpacing = UiTokens.SpaceSm, LineSpacing = UiTokens.SpaceSm, Children = { mineButton, Or(), mine.Club } }, mineStatus } });
 
         // Step 2 — which tactic.
         var tacticStatus = ScoutText(""); tacticStatus.IsVisible = false;
-        var browse = new Button { Content = Loc.T("Community library", "Thư viện cộng đồng"), MinHeight = 32 };
+        var browse = new Button { Content = Loc.T("Community library", "Thư viện cộng đồng"), Height = UiTokens.ControlCompact, MinHeight = UiTokens.ControlCompact };
+        var bestRolesToggle = new CheckBox
+        {
+            Content = Loc.T("Best role per slot", "Tối ưu vai trò từng vị trí"),
+            IsChecked = false,
+            FontSize = UiTokens.FontBody,
+            Foreground = UiKit.TextPrimary,
+        };
+        ToolTip.SetTip(bestRolesToggle, Loc.T(
+            "Pick each player's highest-rated role for the slot instead of the formation's default role.",
+            "Tự chọn vai trò điểm cao nhất cho từng cầu thủ theo vị trí thay vì vai trò mặc định của sơ đồ."));
         var step2 = StepCard(1, Loc.T("Pick the tactic", "Chọn chiến thuật"), Loc.T("Load your .fmf, take one from the community, or set it by hand.", "Tải file .fmf của bạn, lấy từ cộng đồng, hoặc tự chọn."),
-            new StackPanel { Spacing = 8, Children = {
-                new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { LoadFmfButton(mine.Formation, tacticStatus), browse } },
-                new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { ScoutField(Loc.T("Formation", "Sơ đồ"), mine.Formation), ScoutField(Loc.T("Style", "Lối đá"), mine.Style) } },
+            new StackPanel { Spacing = UiTokens.SpaceSm, Children = {
+                new WrapPanel { ItemSpacing = UiTokens.SpaceSm, LineSpacing = UiTokens.SpaceSm, Children = { LoadFmfButton(mine.Formation, tacticStatus), browse } },
+                new WrapPanel { ItemSpacing = UiTokens.SpaceSm, LineSpacing = UiTokens.SpaceSm, Children = { ScoutField(Loc.T("Formation", "Sơ đồ"), mine.Formation), ScoutField(Loc.T("Style", "Lối đá"), mine.Style) } },
+                bestRolesToggle,
                 tacticStatus } });
         step2.Done(true);
 
         // Step 3 — optional opponent; its tactic fields appear only once a club is picked.
         var rivalStatus = ScoutText(""); rivalStatus.IsVisible = false;
-        var rivalTactic = new StackPanel { Spacing = 8, IsVisible = false, Children = {
-            new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { ScoutField(Loc.T("Formation", "Sơ đồ"), rival.Formation), ScoutField(Loc.T("Style", "Lối đá"), rival.Style) } },
+        var rivalTactic = new StackPanel { Spacing = UiTokens.SpaceSm, IsVisible = false, Children = {
+            new WrapPanel { ItemSpacing = UiTokens.SpaceSm, LineSpacing = UiTokens.SpaceSm, Children = { ScoutField(Loc.T("Formation", "Sơ đồ"), rival.Formation), ScoutField(Loc.T("Style", "Lối đá"), rival.Style) } },
             LoadFmfButton(rival.Formation, rivalStatus), rivalStatus } };
         var step3 = StepCard(3, Loc.T("Compare (optional)", "So với đội khác (không bắt buộc)"), Loc.T("Skip this to rate your team on its own.", "Bỏ qua bước này nếu chỉ muốn chấm đội mình."),
-            new StackPanel { Spacing = 8, Children = { rival.Club, rival.Note, rivalTactic } });
+            new StackPanel { Spacing = UiTokens.SpaceSm, Children = { rival.Club, rival.Note, rivalTactic } });
 
         var result = new ContentControl();
 
         Control Bar(string label, double mineValue, double? rivalValue)
         {
             IBrush Tone(double v) => UiKit.Brush(v >= 75 ? "#4ADE80" : v >= 55 ? "#FACC15" : "#F87171");
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("200,60,*,*,60"), ColumnSpacing = 10 };
-            grid.Children.Add(new TextBlock { Text = label, FontSize = 13, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center });
-            var left = new TextBlock { Text = $"{mineValue:0.0}", FontSize = 14, FontWeight = FontWeight.Bold, Foreground = Tone(mineValue), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("200,60,*,*,60"), ColumnSpacing = UiTokens.SpaceMd };
+            grid.Children.Add(new TextBlock { Text = label, FontSize = UiTokens.FontControl, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center });
+            var left = new TextBlock { Text = $"{mineValue:0.0}", FontSize = UiTokens.FontSection, FontWeight = FontWeight.Bold, Foreground = Tone(mineValue), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(left, 1); grid.Children.Add(left);
             var leftBar = new ProgressBar { Minimum = 0, Maximum = 100, Value = mineValue, Height = 10, Foreground = UiKit.Brush("#38BDF8"), FlowDirection = FlowDirection.RightToLeft, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(leftBar, 2); grid.Children.Add(leftBar);
@@ -220,23 +306,23 @@ public sealed partial class MainWindow
             {
                 var rightBar = new ProgressBar { Minimum = 0, Maximum = 100, Value = r, Height = 10, Foreground = UiKit.Brush("#C084FC"), VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(rightBar, 3); grid.Children.Add(rightBar);
-                var right = new TextBlock { Text = $"{r:0.0}", FontSize = 14, FontWeight = FontWeight.Bold, Foreground = Tone(r), VerticalAlignment = VerticalAlignment.Center };
+                var right = new TextBlock { Text = $"{r:0.0}", FontSize = UiTokens.FontSection, FontWeight = FontWeight.Bold, Foreground = Tone(r), VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(right, 4); grid.Children.Add(right);
             }
             return grid;
         }
         Control Lineup(string title, TacticsScore score, ScoutClub club, ScoutFormation formation, TacticalStyle style)
         {
-            var list = new StackPanel { Spacing = 4, Margin = new Thickness(12) };
+            var list = new StackPanel { Spacing = UiTokens.SpaceXs, Margin = new Thickness(UiTokens.SpaceMd) };
             foreach (var pick in score.Picks)
             {
-                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("70,*,70"), ColumnSpacing = 8 };
-                row.Children.Add(new TextBlock { Text = pick.Role.Code, FontSize = 12, Foreground = UiKit.TextMuted, VerticalAlignment = VerticalAlignment.Center });
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("70,*,70"), ColumnSpacing = UiTokens.SpaceSm };
+                row.Children.Add(new TextBlock { Text = pick.Role.Code, FontSize = UiTokens.FontBody, Foreground = UiKit.TextMuted, VerticalAlignment = VerticalAlignment.Center });
                 var name = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = {
-                    new TextBlock { Text = pick.Player?.DisplayName ?? Loc.T("Missing player", "Thiếu người"), FontSize = 12.5, Foreground = pick.Player is null ? UiKit.Brush("#F87171") : UiKit.TextPrimary, TextTrimming = TextTrimming.CharacterEllipsis },
-                    new TextBlock { Text = pick.BackupPlayer is { } bp ? Loc.T($"Backup: {bp.DisplayName} ({pick.Backup:0})", $"Dự bị: {bp.DisplayName} ({pick.Backup:0})") : Loc.T("Backup: none", "Dự bị: không có"), FontSize = 11, Foreground = UiKit.TextMuted, TextTrimming = TextTrimming.CharacterEllipsis } } };
+                    new TextBlock { Text = pick.Player?.DisplayName ?? Loc.T("Missing player", "Thiếu người"), FontSize = UiTokens.FontBody, Foreground = pick.Player is null ? UiKit.Brush("#F87171") : UiKit.TextPrimary, TextTrimming = TextTrimming.CharacterEllipsis },
+                    new TextBlock { Text = pick.BackupPlayer is { } bp ? Loc.T($"Backup: {bp.DisplayName} ({pick.Backup:0})", $"Dự bị: {bp.DisplayName} ({pick.Backup:0})") : Loc.T("Backup: none", "Dự bị: không có"), FontSize = UiTokens.FontCaption, Foreground = UiKit.TextMuted, TextTrimming = TextTrimming.CharacterEllipsis } } };
                 Grid.SetColumn(name, 1); row.Children.Add(name);
-                var value = new TextBlock { Text = $"{pick.Score:0} {TacticalScout.Grade(pick.Score)}", FontSize = 12.5, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+                var value = new TextBlock { Text = $"{pick.Score:0} {TacticalScout.Grade(pick.Score)}", FontSize = UiTokens.FontBody, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
                     Foreground = UiKit.Brush(pick.Score >= 75 ? "#4ADE80" : pick.Score >= 55 ? "#FACC15" : "#F87171") };
                 ToolTip.SetTip(row, pick.Backup is { } b ? Loc.T($"Best backup for this position: {b:0}", $"Dự bị tốt nhất cho vị trí này: {b:0}") : Loc.T("No backup left for this position", "Không còn dự bị cho vị trí này"));
                 Grid.SetColumn(value, 2); row.Children.Add(value);
@@ -244,14 +330,17 @@ public sealed partial class MainWindow
             }
             var weakest = score.Picks.OrderBy(p => p.Score).First();
             list.Children.Add(ScoutText(Loc.T($"Weakest: {WonderkidRoleGuide.Name(weakest.Role)} ({weakest.Score:0}).", $"Yếu nhất: {WonderkidRoleGuide.Name(weakest.Role)} ({weakest.Score:0}).")));
-            var edit = new Button { Content = Loc.T("Edit this lineup in Squad Builder", "Chỉnh đội hình này trong Xếp đội hình"), HorizontalAlignment = HorizontalAlignment.Left, MinHeight = 32, Margin = new Thickness(0, 6, 0, 0) };
+            var edit = new Button { Content = Loc.T("Edit this lineup in Squad Builder", "Chỉnh đội hình này trong Xếp đội hình"), HorizontalAlignment = HorizontalAlignment.Left, Height = UiTokens.ControlRegular, MinHeight = UiTokens.ControlRegular };
             edit.Click += (_, _) => OpenInSquadBuilder(new SquadPreset(club.Representative, formation.Name, style,
                 score.Picks.Where(p => p.Player is not null).ToDictionary(p => p.Slot.Id, p => (p.Player!, p.Role))));
-            list.Children.Add(edit);
+            var radar = new Button { Content = Loc.T("Moneyball Radar", "Radar chuyển nhượng"), HorizontalAlignment = HorizontalAlignment.Left, Height = UiTokens.ControlRegular, MinHeight = UiTokens.ControlRegular, Classes = { "accent" } };
+            ToolTip.SetTip(radar, Loc.T("Find affordable transfer targets for the weakest slot", "Tìm mục tiêu chuyển nhượng hợp ngân sách cho vị trí yếu nhất"));
+            radar.Click += (_, _) => OpenRecruitmentRadarWindow(club.Representative.Club, weakest.Player, weakest.Slot.Position, weakest.Role, style);
+            list.Children.Add(new WrapPanel { ItemSpacing = UiTokens.SpaceSm, LineSpacing = UiTokens.SpaceSm, Margin = new Thickness(0, UiTokens.SpaceSm, 0, 0), Children = { edit, radar } });
             return ConceptUi.Card(title, list);
         }
         static IBrush Tone(double v) => UiKit.Brush(v >= 80 ? "#22C55E" : v >= 70 ? "#84CC16" : v >= 60 ? "#EAB308" : "#F97316");
-        static TextBlock Txt(string text, double size = 13, bool strong = false, IBrush? brush = null) => new()
+        static TextBlock Txt(string text, double size = UiTokens.FontControl, bool strong = false, IBrush? brush = null) => new()
         { Text = text, FontSize = size, FontWeight = strong ? FontWeight.SemiBold : FontWeight.Normal, Foreground = brush ?? UiKit.TextSecondary, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         // Mini pitch: every slot shows the role score, the chosen player's surname and the role.
         Control Pitch(TacticsScore score)
@@ -268,14 +357,14 @@ public sealed partial class MainWindow
                 string surname = pick.Player?.LastName ?? pick.Player?.DisplayName ?? Loc.T("Missing", "Thiếu");
                 var token = new StackPanel { Width = 78, Spacing = 1, Children = {
                     new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = Tone(pick.Score), HorizontalAlignment = HorizontalAlignment.Center,
-                        Child = new TextBlock { Text = $"{pick.Score:0}", FontSize = 11.5, FontWeight = FontWeight.Bold, Foreground = UiKit.Brush("#0B1220"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } },
-                    new TextBlock { Text = surname, FontSize = 11.5, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
-                    new TextBlock { Text = pick.Role.Code, FontSize = 10, Foreground = UiKit.Brush("#BBF7D0"), HorizontalAlignment = HorizontalAlignment.Center } } };
+                        Child = new TextBlock { Text = $"{pick.Score:0}", FontSize = UiTokens.FontCaption, FontWeight = FontWeight.Bold, Foreground = UiKit.Brush("#0B1220"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } },
+                    new TextBlock { Text = surname, FontSize = UiTokens.FontCaption, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
+                    new TextBlock { Text = pick.Role.Code, FontSize = UiTokens.FontCaption, Foreground = UiKit.Brush("#BBF7D0"), HorizontalAlignment = HorizontalAlignment.Center } } };
                 ToolTip.SetTip(token, $"{pick.Player?.DisplayName ?? "-"}\n{WonderkidRoleGuide.Name(pick.Role)} ({pick.Role.Code}) · {pick.Score:0}/100");
                 Canvas.SetLeft(token, Math.Clamp(pick.Slot.X * W - 39, 2, W - 80)); Canvas.SetTop(token, Math.Clamp(pick.Slot.Y * H - 30, 4, H - 64));
                 canvas.Children.Add(token);
             }
-            return new Viewbox { Child = canvas, Stretch = Stretch.Uniform, MaxHeight = 400, Margin = new Thickness(12) };
+            return new Viewbox { Child = canvas, Stretch = Stretch.Uniform, MaxHeight = 400, Margin = new Thickness(UiTokens.SpaceMd) };
         }
         // Radar of the five metrics; the rival is overlaid in purple.
         Control Radar(TacticsScore own, TacticsScore? other)
@@ -287,63 +376,69 @@ public sealed partial class MainWindow
             var canvas = new Canvas { Width = S, Height = S };
             foreach (double ring in new[] { .25, .5, .75, 1 })
                 canvas.Children.Add(new Avalonia.Controls.Shapes.Polygon { Points = Enumerable.Range(0, 5).Select(i => At(i, R * ring)).ToList(), Stroke = UiKit.Brush("#334155"), StrokeThickness = 1 });
-            void Shape(double[] v, string color) => canvas.Children.Add(new Avalonia.Controls.Shapes.Polygon
-            { Points = v.Select((x, i) => At(i, R * Math.Clamp(x, 0, 100) / 100)).ToList(), Stroke = UiKit.Brush(color), StrokeThickness = 2, Fill = new SolidColorBrush(Color.Parse(color), .28) });
-            if (other is not null) Shape(Values(other), "#C084FC");
-            Shape(Values(own), "#38BDF8");
+            void Shape(double[] v, string color, string fillColor) => canvas.Children.Add(new Avalonia.Controls.Shapes.Polygon
+            { Points = v.Select((x, i) => At(i, R * Math.Clamp(x, 0, 100) / 100)).ToList(), Stroke = UiKit.Brush(color), StrokeThickness = 2, Fill = UiKit.Brush(fillColor) });
+            if (other is not null) Shape(Values(other), "#C084FC", "#47C084FC");
+            Shape(Values(own), "#38BDF8", "#4738BDF8");
             var v = Values(own);
             for (int i = 0; i < 5; i++)
             {
                 var p = At(i, R + 28);
-                var label = new StackPanel { Width = 90, Children = { new TextBlock { Text = labels[i], FontSize = 11, Foreground = UiKit.TextMuted, HorizontalAlignment = HorizontalAlignment.Center },
-                    new TextBlock { Text = $"{v[i]:0.0}", FontSize = 12.5, FontWeight = FontWeight.Bold, Foreground = Tone(v[i]), HorizontalAlignment = HorizontalAlignment.Center } } };
+                var label = new StackPanel { Width = 90, Children = { new TextBlock { Text = labels[i], FontSize = UiTokens.FontCaption, Foreground = UiKit.TextMuted, HorizontalAlignment = HorizontalAlignment.Center },
+                    new TextBlock { Text = $"{v[i]:0.0}", FontSize = UiTokens.FontBody, FontWeight = FontWeight.Bold, Foreground = Tone(v[i]), HorizontalAlignment = HorizontalAlignment.Center } } };
                 Canvas.SetLeft(label, p.X - 45); Canvas.SetTop(label, p.Y - 16); canvas.Children.Add(label);
             }
-            return new Viewbox { Child = canvas, Stretch = Stretch.Uniform, MaxHeight = 300, Margin = new Thickness(8) };
+            return new Viewbox { Child = canvas, Stretch = Stretch.Uniform, MaxHeight = 300, Margin = new Thickness(UiTokens.SpaceSm) };
         }
         Control PointList(IEnumerable<(bool Good, string Text)> items)
         {
-            var list = new StackPanel { Spacing = 8, Margin = new Thickness(14) };
+            var list = new StackPanel { Spacing = UiTokens.SpaceSm, Margin = new Thickness(UiTokens.SpaceMd) };
             foreach (var (good, text) in items)
             {
-                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*"), ColumnSpacing = 8 };
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*"), ColumnSpacing = UiTokens.SpaceSm };
                 row.Children.Add(new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = UiKit.Brush(good ? "#16A34A" : "#CA8A04"), VerticalAlignment = VerticalAlignment.Top,
-                    Child = new TextBlock { Text = good ? "✓" : "!", FontSize = 12, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+                    Child = new TextBlock { Text = good ? "✓" : "!", FontSize = UiTokens.FontBody, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
                 var label = Txt(text); Grid.SetColumn(label, 1); row.Children.Add(label);
                 list.Children.Add(row);
             }
             return list;
         }
         int renderVersion = 0;
+        int selectedTab = 0;
         void Render()
         {
+            if (suppressRender) return;
             int version = ++renderVersion;
             if (mine.GetClub() is not { } ownClub) { result.Content = ScreenLayout.Empty(Loc.T("Pick your team", "Chọn đội của bạn"), Loc.T("Pick a tactic in step 1, then your team in step 2 to get a rating.", "Chọn chiến thuật ở bước 1, rồi chọn đội ở bước 2 để chấm điểm.")); return; }
-            var ownSquad = squads[ownClub.Representative.Club!.Address];
-            var own = RateTactics(ownSquad, mine.GetFormation(), mine.GetStyle());
+            if (!squads.TryGetValue(ownClub.Representative.Club!.Address, out var ownSquad)) return;
+            bool useBestRoles = bestRolesToggle.IsChecked == true;
+            var own = RateTactics(ownSquad, mine.GetFormation(), mine.GetStyle(), useBestRoles);
             var rivalClub = rival.GetClub();
-            var other = rivalClub is not null ? RateTactics(squads[rivalClub.Representative.Club!.Address], rival.GetFormation(), rival.GetStyle()) : null;
+            var other = rivalClub is not null && squads.TryGetValue(rivalClub.Representative.Club!.Address, out var rivalSquad)
+                ? RateTactics(rivalSquad, rival.GetFormation(), rival.GetStyle())
+                : null;
 
             // Hero: one number that answers "how well does this setup fit my squad".
             string grade = TacticalScout.Grade(own.Overall);
-            string context = $"{mine.GetFormation().Name} · {StyleName(mine.GetStyle())}" + (ownClub.Representative.DivisionName is { Length: > 0 } div ? $" · {div}" : "");
+            string context = $"{mine.GetFormation().Name} · {StyleName(mine.GetStyle())}"
+                + (useBestRoles ? $" · {Loc.T("Best role/slot", "Tối ưu vai trò")}" : "")
+                + (ownClub.Representative.DivisionName is { Length: > 0 } div ? $" · {div}" : "");
             var hero = new Border
             {
-                CornerRadius = new CornerRadius(10), Padding = new Thickness(20, 16), BorderBrush = UiKit.Brush("#1E3A5F"), BorderThickness = new Thickness(1),
-                Background = new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-                    GradientStops = { new GradientStop(Color.Parse("#1E293B"), 0), new GradientStop(Color.Parse("#0F2238"), 1) } },
-                Child = new StackPanel { Spacing = 4, Children = {
-                    Txt(ownClub.Name, 18, true, UiKit.TextPrimary),
-                    Txt(context, 12, false, UiKit.TextMuted),
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 6, 0, 0), Children = {
+                CornerRadius = new CornerRadius(10), Padding = new Thickness(UiTokens.SpaceXl, UiTokens.SpaceLg), BorderBrush = UiKit.Brush("#1E3A5F"), BorderThickness = new Thickness(1),
+                Background = ConceptUi.Surface("#1E293B", "#0F2238"),
+                Child = new StackPanel { Spacing = UiTokens.SpaceXs, Children = {
+                    Txt(ownClub.Name, UiTokens.FontTitle, true, UiKit.TextPrimary),
+                    Txt(context, UiTokens.FontBody, false, UiKit.TextMuted),
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = UiTokens.SpaceMd, Margin = new Thickness(0, UiTokens.SpaceSm, 0, 0), Children = {
                         new TextBlock { Text = $"{own.Overall:0.0}", FontSize = 44, FontWeight = FontWeight.Bold, Foreground = UiKit.TextPrimary },
-                        new Border { CornerRadius = new CornerRadius(6), Background = Tone(own.Overall), Padding = new Thickness(10, 2), VerticalAlignment = VerticalAlignment.Center,
+                        new Border { CornerRadius = new CornerRadius(6), Background = Tone(own.Overall), Padding = new Thickness(UiTokens.SpaceMd, 2), VerticalAlignment = VerticalAlignment.Center,
                             Child = new TextBlock { Text = grade, FontSize = 20, FontWeight = FontWeight.Bold, Foreground = UiKit.Brush("#0B1220") } } } },
-                    Txt(Loc.T("Overall tactical fit", "Độ phù hợp chiến thuật tổng thể"), 13),
+                    Txt(Loc.T("Overall tactical fit", "Độ phù hợp chiến thuật tổng thể"), UiTokens.FontControl),
                     new TextBlock { Text = other is null ? $"{ownClub.Name}: {own.Overall:0.0} · {grade}" : $"{ownClub.Name} {own.Overall:0.0} – {other.Overall:0.0} {rivalClub!.Name}",
-                        FontSize = 12.5, Foreground = other is null ? UiKit.TextMuted : UiKit.Brush("#C084FC"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) } } },
+                        FontSize = UiTokens.FontBody, Foreground = other is null ? UiKit.TextMuted : UiKit.Brush("#C084FC"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, UiTokens.SpaceSm, 0, 0) } } },
             };
-            var bars = new StackPanel { Spacing = 10, Margin = new Thickness(14), Children = {
+            var bars = new StackPanel { Spacing = UiTokens.SpaceMd, Margin = new Thickness(UiTokens.SpaceMd), Children = {
                 Bar(Loc.T("Attack", "Tấn công"), own.Attack, other?.Attack), Bar(Loc.T("Midfield", "Tuyến giữa"), own.Midfield, other?.Midfield), Bar(Loc.T("Defence", "Phòng ngự"), own.Defence, other?.Defence),
                 Bar(Loc.T("Style fit", "Hợp lối đá"), own.StyleFit, other?.StyleFit), Bar(Loc.T("Bench depth", "Chiều sâu băng ghế"), own.Depth, other?.Depth) } };
 
@@ -361,55 +456,165 @@ public sealed partial class MainWindow
             if (other is not null)
                 foreach (var (name, a, b) in new[] { (Loc.T("attack", "tấn công"), own.Attack, other.Attack), (Loc.T("midfield", "tuyến giữa"), own.Midfield, other.Midfield), (Loc.T("defence", "phòng ngự"), own.Defence, other.Defence) })
                     if (Math.Abs(a - b) >= 3) points.Add(a > b ? (true, Loc.T($"Stronger than {rivalClub!.Name} in {name} (+{a - b:0}).", $"Nhỉnh hơn {rivalClub!.Name} ở {name} (+{a - b:0}).")) : (false, Loc.T($"{rivalClub!.Name} is stronger in {name} (+{b - a:0}).", $"{rivalClub!.Name} nhỉnh hơn ở {name} (+{b - a:0}).")));
-            var top = new AdaptiveColumns { MaximumColumns = 3, MinimumColumnWidth = 300, Gap = 14, Children = {
+            var top = new AdaptiveColumns { MaximumColumns = 3, MinimumColumnWidth = 300, Gap = UiTokens.SpaceMd, Children = {
                 hero, ConceptUi.Card(other is null ? Loc.T("Rating by line", "Chấm điểm theo tuyến") : Loc.T("You (blue) – rival (purple)", "Bạn (xanh) – đối thủ (tím)"), bars),
                 ConceptUi.Card(Loc.T("Key verdict", "Nhận định chính"), PointList(points)) } };
 
             // Overview tab.
-            var roleFit = new StackPanel { Spacing = 8, Margin = new Thickness(14) };
+            var roleFit = new StackPanel { Spacing = UiTokens.SpaceSm, Margin = new Thickness(UiTokens.SpaceMd) };
             foreach (var pick in own.Picks.OrderByDescending(p => p.Score))
             {
-                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,*,40"), ColumnSpacing = 10 };
-                row.Children.Add(new StackPanel { Children = { Txt($"{pick.Role.Code} · {WonderkidRoleGuide.Name(pick.Role)}", 12.5, true, UiKit.TextPrimary), Txt(pick.Player?.DisplayName ?? Loc.T("Missing player", "Thiếu người"), 11.5, false, UiKit.TextMuted) } });
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,*,40"), ColumnSpacing = UiTokens.SpaceMd };
+                row.Children.Add(new StackPanel { Children = { Txt($"{pick.Role.Code} · {WonderkidRoleGuide.Name(pick.Role)}", UiTokens.FontBody, true, UiKit.TextPrimary), Txt(pick.Player?.DisplayName ?? Loc.T("Missing player", "Thiếu người"), UiTokens.FontCaption, false, UiKit.TextMuted) } });
                 var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = pick.Score, Height = 8, Foreground = Tone(pick.Score), VerticalAlignment = VerticalAlignment.Center };
                 Grid.SetColumn(bar, 1); row.Children.Add(bar);
-                var value = Txt($"{pick.Score:0}", 13, true, Tone(pick.Score)); value.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(value, 2); row.Children.Add(value);
+                var value = Txt($"{pick.Score:0}", UiTokens.FontControl, true, Tone(pick.Score)); value.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(value, 2); row.Children.Add(value);
                 roleFit.Children.Add(row);
             }
-            var benchmark = new ContentControl { Content = Txt(Loc.T("Comparing with the league…", "Đang so với các đội cùng giải…"), 12.5, false, UiKit.TextMuted), Margin = new Thickness(14) };
-            var overview = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 340, Gap = 14, Children = {
+            var benchmark = new ContentControl { Content = Txt(Loc.T("Comparing with the league…", "Đang so với các đội cùng giải…"), UiTokens.FontBody, false, UiKit.TextMuted), Margin = new Thickness(UiTokens.SpaceMd) };
+            var overview = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 340, Gap = UiTokens.SpaceMd, Children = {
                 ConceptUi.Card(Loc.T($"Lineup & roles ({mine.GetFormation().Name})", $"Đội hình & vai trò ({mine.GetFormation().Name})"), Pitch(own)),
                 ConceptUi.Card(Loc.T("Role fit (best first)", "Độ hợp vai trò (cao xuống thấp)"), roleFit),
                 ConceptUi.Card(Loc.T("Tactical radar", "Radar năng lực chiến thuật"), Radar(own, other)),
                 ConceptUi.Card(Loc.T("Against the league", "So với các đội cùng giải"), benchmark) } };
 
+            if (backend.Data is { } liveData && liveData.Session.TeamTactics.IsSupported)
+            {
+                var familiarityHost = new ContentControl
+                {
+                    Content = Txt(Loc.T("Reading live tactical familiarity…", "Đang đọc độ quen chiến thuật trực tiếp…"), UiTokens.FontBody, false, UiKit.TextMuted),
+                    Margin = new Thickness(UiTokens.SpaceMd),
+                };
+                overview.Children.Add(ConceptUi.Card(Loc.T("Live tactical familiarity", "Độ quen chiến thuật trực tiếp"), familiarityHost));
+                ulong teamAddr = ownClub.Representative.PlayingTeamAddress is { } directTeam && directTeam != 0
+                    ? directTeam
+                    : ownSquad.GroupBy(p => p.PlayingTeamAddress ?? 0).Where(g => g.Key != 0).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+                if (teamAddr == 0)
+                {
+                    familiarityHost.Content = Txt(Loc.T("Team address unavailable for this club.", "Chưa có địa chỉ đội bóng cho CLB này."), 12.5, false, UiKit.TextMuted);
+                }
+                else
+                {
+                    var session = liveData.Session;
+                    _ = Task.Run(() => (Areas: session.TeamTactics.Read(teamAddr, ownSquad), Roles: session.TeamTactics.ReadRoles(ownSquad, teamAddr)))
+                        .ContinueWith(task => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                        {
+                            if (version != renderVersion) return;
+                            if (task.Status != TaskStatus.RanToCompletion || task.Result.Areas is not { } areas)
+                            {
+                                familiarityHost.Content = Txt(Loc.T("Live tactical familiarity unavailable for this team.", "Chưa đọc được độ quen chiến thuật trực tiếp cho đội này."), 12.5, false, UiKit.TextMuted);
+                                return;
+                            }
+                            var famList = new StackPanel { Spacing = UiTokens.SpaceSm };
+                            string roleSummary = task.Result.Roles is { } rolePct ? $" · {Loc.T("Position/Role", "Vị trí/Vai trò")}: {rolePct}%" : "";
+                            famList.Children.Add(Txt(Loc.T($"Squad average familiarity: {areas.Average():0}%{roleSummary}", $"Độ quen chiến thuật TB đội: {areas.Average():0}%{roleSummary}"), UiTokens.FontBody, true, UiKit.TextPrimary));
+                            foreach (var (_, name, list) in TeamTacticalUnderstanding.Bars)
+                                famList.Children.Add(Bar(Loc.S(name), areas[list], null));
+                            familiarityHost.Content = famList;
+                        }));
+                }
+            }
+
             // Head-to-head tab.
             Control headToHead;
-            if (other is null) headToHead = ScreenLayout.Empty(Loc.T("No opponent yet", "Chưa chọn đội so sánh"), Loc.T("Type an opponent in the left panel to compare area by area.", "Gõ tên đối thủ ở khung bên trái để so từng khu vực."));
+            if (other is null)
+            {
+                headToHead = ScreenLayout.Empty(Loc.T("No opponent yet", "Chưa chọn đội so sánh"), Loc.T("Type an opponent in the left panel to compare area by area.", "Gõ tên đối thủ ở khung bên trái để so từng khu vực."));
+            }
             else
             {
-                var duels = new StackPanel { Spacing = 10, Margin = new Thickness(14) };
+                var duels = new StackPanel { Spacing = UiTokens.SpaceMd, Margin = new Thickness(UiTokens.SpaceMd) };
                 void Duel(string label, string mineSide, double a, string otherSide, double b)
                 {
                     double edge = a - b;
                     string call = Math.Abs(edge) < 3 ? Loc.T("Balanced", "Cân bằng") : edge > 0 ? Loc.T($"Your edge +{edge:0}", $"Bạn lợi thế +{edge:0}") : Loc.T($"Behind {edge:0}", $"Bất lợi {edge:0}");
-                    var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10 };
-                    grid.Children.Add(new StackPanel { Spacing = 2, Children = { Txt(label, 13, true, UiKit.TextPrimary), Txt($"{mineSide} {a:0.0} vs {otherSide} {b:0.0}", 12, false, UiKit.TextMuted) } });
-                    var tag = Txt(call, 13, true, UiKit.Brush(Math.Abs(edge) < 3 ? "#FACC15" : edge > 0 ? "#4ADE80" : "#F87171"));
+                    var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = UiTokens.SpaceMd };
+                    grid.Children.Add(new StackPanel { Spacing = UiTokens.SpaceXs, Children = { Txt(label, UiTokens.FontControl, true, UiKit.TextPrimary), Txt($"{mineSide} {a:0.0} vs {otherSide} {b:0.0}", UiTokens.FontBody, false, UiKit.TextMuted) } });
+                    var tag = Txt(call, UiTokens.FontControl, true, UiKit.Brush(Math.Abs(edge) < 3 ? "#FACC15" : edge > 0 ? "#4ADE80" : "#F87171"));
                     Grid.SetColumn(tag, 1); grid.Children.Add(tag); duels.Children.Add(grid);
                 }
                 Duel(Loc.T("When you attack", "Khi bạn tấn công"), Loc.T("Your attack", "Hàng công của bạn"), own.Attack, Loc.T("rival defence", "hàng thủ đối thủ"), other.Defence);
                 Duel(Loc.T("When the rival attacks", "Khi đối thủ tấn công"), Loc.T("Your defence", "Hàng thủ của bạn"), own.Defence, Loc.T("rival attack", "hàng công đối thủ"), other.Attack);
                 Duel(Loc.T("Midfield battle", "Tranh chấp tuyến giữa"), Loc.T("Your midfield", "Tuyến giữa của bạn"), own.Midfield, Loc.T("rival midfield", "tuyến giữa đối thủ"), other.Midfield);
                 Duel(Loc.T("Subs & injuries", "Thay người & chấn thương"), Loc.T("Your bench", "Dự bị của bạn"), own.Depth, Loc.T("rival bench", "dự bị đối thủ"), other.Depth);
-                headToHead = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 340, Gap = 14, Children = {
+
+                var scouted = rival.GetScoutedCoach();
+                var rivalProfile = new CounterRivalProfile(
+                    rival.GetFormation(),
+                    rival.GetStyle(),
+                    other.Defence,
+                    other.Midfield,
+                    other.Attack,
+                    other.Picks.Select(p => new CounterLineupSlot(p.Slot.Position, p.Role.Code, p.Player, p.Score)).ToArray(),
+                    scouted?.Coach,
+                    scouted?.Tendencies,
+                    scouted?.Read);
+                var counter = CounterTacticAdvisor.Analyze(
+                    ownSquad,
+                    rivalProfile,
+                    (sq, f, s) =>
+                    {
+                        var sc = RateTactics(sq, f, s, useBestRoles);
+                        return new TacticalSetupRating(sc.Defence, sc.Midfield, sc.Attack, sc.Overall, sc.StyleFit, sc.Depth);
+                    });
+
+                var advisorBody = new StackPanel { Spacing = UiTokens.SpaceMd, Margin = new Thickness(UiTokens.SpaceMd) };
+                if (counter.BestSetup is { } bestSetup)
+                {
+                    var apply = new Button
+                    {
+                        Content = Loc.T("Apply to my tactic", "Áp dụng cho chiến thuật của tôi"),
+                        Height = UiTokens.ControlRegular,
+                        MinHeight = UiTokens.ControlRegular,
+                        Classes = { "accent" },
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                    apply.Click += (_, _) => mine.Set(bestSetup.Formation.Name, bestSetup.Style);
+                    var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = UiTokens.SpaceMd };
+                    header.Children.Add(new StackPanel
+                    {
+                        Spacing = UiTokens.SpaceXs,
+                        Children =
+                        {
+                            Txt($"{bestSetup.Formation.Name} · {StyleName(bestSetup.Style)} ({bestSetup.MatchupScore:0.0})", UiTokens.FontSection, true, UiKit.Brush("#38BDF8")),
+                            Txt(Loc.T($"Squad {bestSetup.SquadOverall:0.0} · Style {bestSetup.StyleFit:0.0} · Tactical edge {bestSetup.CounterBonus:+0.0;-0.0;0.0}",
+                                $"Đội hình {bestSetup.SquadOverall:0.0} · Lối đá {bestSetup.StyleFit:0.0} · Lợi thế chiến thuật {bestSetup.CounterBonus:+0.0;-0.0;0.0}"), UiTokens.FontBody, false, UiKit.TextMuted),
+                        },
+                    });
+                    Grid.SetColumn(apply, 1);
+                    header.Children.Add(apply);
+                    advisorBody.Children.Add(header);
+                    advisorBody.Children.Add(Txt(Loc.T(counter.SummaryEn, counter.SummaryVi), UiTokens.FontBody, false, UiKit.TextSecondary));
+                    foreach (var reason in bestSetup.Reasons)
+                        advisorBody.Children.Add(Txt($"• {Loc.T(reason.En, reason.Vi)}", UiTokens.FontBody, false, UiKit.TextSecondary));
+                }
+                else
+                {
+                    advisorBody.Children.Add(Txt(Loc.T(counter.SummaryEn, counter.SummaryVi), UiTokens.FontBody, false, UiKit.TextMuted));
+                }
+
+                advisorBody.Children.Add(Txt(Loc.T("Detected rival weaknesses", "Điểm yếu đối thủ phát hiện được"), UiTokens.FontBody, true, UiKit.TextPrimary));
+                if (counter.Weaknesses.Count == 0)
+                {
+                    advisorBody.Children.Add(Txt(Loc.T("No glaring tactical weakness detected; setup prioritizes squad fit.", "Chưa phát hiện điểm yếu rõ rệt; ưu tiên độ phù hợp nhân sự đội bạn."), UiTokens.FontBody, false, UiKit.TextMuted));
+                }
+                else
+                {
+                    var weaknessPoints = counter.Weaknesses.Select(w => (Good: w.Severity <= 1, Text: Loc.T(w.En, w.Vi)));
+                    advisorBody.Children.Add(PointList(weaknessPoints));
+                }
+
+                var duelGrid = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 340, Gap = UiTokens.SpaceMd, Children = {
                     ConceptUi.Card(Loc.T("Head to head by area", "Đối đầu từng khu vực"), duels),
                     ConceptUi.Card($"{rivalClub!.Name} · {rival.GetFormation().Name}", Pitch(other)) } };
+                headToHead = new StackPanel { Spacing = UiTokens.SpaceMd, Children = {
+                    duelGrid,
+                    ConceptUi.Card(Loc.T("Counter-tactic advisor", "Tư vấn khắc chế đối thủ"), advisorBody) } };
             }
 
             // Improvements tab: concrete next steps, then the style and formation rankings behind them.
-            var styles = Enum.GetValues<TacticalStyle>().Select(s => (Style: s, Score: RateTactics(ownSquad, mine.GetFormation(), s))).OrderByDescending(x => x.Score.StyleFit).ToArray();
-            var formations = ScoutFormations.All.Select(f => (Formation: f, Score: RateTactics(ownSquad, f, mine.GetStyle()))).OrderByDescending(x => x.Score.Overall).ToArray();
+            var styles = Enum.GetValues<TacticalStyle>().Select(s => (Style: s, Score: RateTactics(ownSquad, mine.GetFormation(), s, useBestRoles))).OrderByDescending(x => x.Score.StyleFit).ToArray();
+            var formations = ScoutFormations.All.Select(f => (Formation: f, Score: RateTactics(ownSquad, f, mine.GetStyle(), useBestRoles))).OrderByDescending(x => x.Score.Overall).ToArray();
             var tips = new List<(bool Good, string Text)>();
             foreach (var weak in own.Picks.Where(p => p.Score < 70).OrderBy(p => p.Score).Take(3))
                 tips.Add((false, Loc.T($"Strengthen {WonderkidRoleGuide.Name(weak.Role)} ({weak.Role.Code}): the best option scores {weak.Score:0}. Search it in Squad Builder.", $"Bổ sung {WonderkidRoleGuide.Name(weak.Role)} ({weak.Role.Code}): người tốt nhất chỉ đạt {weak.Score:0}. Tìm thêm trong Xếp đội hình.")));
@@ -419,55 +624,82 @@ public sealed partial class MainWindow
                 tips.Add((true, Loc.T($"The {StyleName(styles[0].Style)} style suits the XI better ({styles[0].Score.StyleFit:0.0}).", $"Lối {StyleName(styles[0].Style)} hợp đội hình hơn ({styles[0].Score.StyleFit:0.0}).")));
             if (own.Depth < 60) tips.Add((false, Loc.T("Add cover where the backups are weakest (see Lineup details).", "Bổ sung dự bị cho các vị trí có người thay yếu (xem tab Đội hình chi tiết).")));
             if (tips.Count == 0) tips.Add((true, Loc.T("This setup already fits the squad well.", "Cách xếp này đã khá hợp với đội.")));
-            var styleList = new StackPanel { Spacing = 6, Margin = new Thickness(14) };
+            var styleList = new StackPanel { Spacing = UiTokens.SpaceSm, Margin = new Thickness(UiTokens.SpaceMd) };
             foreach (var (s, score) in styles) styleList.Children.Add(Bar(StyleName(s), score.StyleFit, null));
-            var formationList = new StackPanel { Spacing = 6, Margin = new Thickness(14) };
+            var formationList = new StackPanel { Spacing = UiTokens.SpaceSm, Margin = new Thickness(UiTokens.SpaceMd) };
             foreach (var (f, score) in formations) formationList.Children.Add(Bar(f.Name, score.Overall, null));
-            var improve = new StackPanel { Spacing = 14, Children = {
-                ConceptUi.Card(Loc.T("Suggestions", "Khuyến nghị"), PointList(tips)),
-                new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 320, Gap = 14, Children = {
+            var weakestOwn = own.Picks.OrderBy(p => p.Score).First();
+            var improveRadar = new Button
+            {
+                Content = Loc.T("Moneyball Radar", "Radar chuyển nhượng"),
+                Height = UiTokens.ControlCompact,
+                MinHeight = UiTokens.ControlCompact,
+                Classes = { "accent" },
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(UiTokens.SpaceMd, 0, UiTokens.SpaceMd, UiTokens.SpaceMd),
+            };
+            ToolTip.SetTip(improveRadar, Loc.T($"Scout affordable replacements for {WonderkidRoleGuide.Name(weakestOwn.Role)}", $"Tìm người thay hợp ngân sách cho {WonderkidRoleGuide.Name(weakestOwn.Role)}"));
+            improveRadar.Click += (_, _) => OpenRecruitmentRadarWindow(ownClub.Representative.Club, weakestOwn.Player, weakestOwn.Slot.Position, weakestOwn.Role, mine.GetStyle());
+            var suggestionsBody = new StackPanel { Spacing = UiTokens.SpaceXs, Children = { PointList(tips), improveRadar } };
+            var improve = new StackPanel { Spacing = UiTokens.SpaceMd, Children = {
+                ConceptUi.Card(Loc.T("Suggestions", "Khuyến nghị"), suggestionsBody),
+                new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 320, Gap = UiTokens.SpaceMd, Children = {
                     ConceptUi.Card(Loc.T("Styles that suit your team best", "Lối đá hợp nhất với đội của bạn"), styleList), ConceptUi.Card(Loc.T("Formations that suit your team best", "Sơ đồ hợp nhất với đội của bạn"), formationList) } } } };
 
-            var lineups = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 320, Gap = 14, Children = { Lineup(Loc.T($"Strongest XI · {ownClub.Name}", $"Đội hình mạnh nhất · {ownClub.Name}"), own, ownClub, mine.GetFormation(), mine.GetStyle()) } };
+            var lineups = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 320, Gap = UiTokens.SpaceMd, Children = { Lineup(Loc.T($"Strongest XI · {ownClub.Name}", $"Đội hình mạnh nhất · {ownClub.Name}"), own, ownClub, mine.GetFormation(), mine.GetStyle()) } };
             if (other is not null) lineups.Children.Add(Lineup(Loc.T($"Strongest XI · {rivalClub!.Name}", $"Đội hình mạnh nhất · {rivalClub!.Name}"), other, rivalClub!, rival.GetFormation(), rival.GetStyle()));
 
-            var tabs = new TabControl { ItemsSource = new[] {
-                new TabItem { Header = Loc.T("Overview", "Tổng quan"), Content = overview },
-                new TabItem { Header = Loc.T("Head to head", "Đối đầu"), Content = headToHead },
-                new TabItem { Header = Loc.T("Improvements", "Gợi ý cải thiện"), Content = improve },
-                new TabItem { Header = Loc.T("Lineup details", "Đội hình chi tiết"), Content = lineups } } };
-            result.Content = new StackPanel { Spacing = 14, Children = { top, tabs,
+            var tabs = new TabControl
+            {
+                ItemsSource = new[] {
+                    new TabItem { Header = Loc.T("Overview", "Tổng quan"), Content = overview },
+                    new TabItem { Header = Loc.T("Head to head", "Đối đầu"), Content = headToHead },
+                    new TabItem { Header = Loc.T("Improvements", "Gợi ý cải thiện"), Content = improve },
+                    new TabItem { Header = Loc.T("Lineup details", "Đội hình chi tiết"), Content = lineups } },
+                SelectedIndex = Math.Clamp(selectedTab, 0, 3),
+            };
+            tabs.SelectionChanged += (_, _) => { if (tabs.SelectedIndex >= 0) selectedTab = tabs.SelectedIndex; };
+            result.Content = new StackPanel { Spacing = UiTokens.SpaceMd, Children = { top, tabs,
                 ScoutText(Loc.T("Score = average role score of the strongest XI the tool picks from the club's players. Formation and style are set by you (or from a .fmf file name): the formation/roles used in the save can't be read yet. Not a match prediction.", "Điểm = trung bình điểm vai trò của đội hình mạnh nhất do tool tự xếp từ cầu thủ trong CLB. Sơ đồ và lối đá do bạn chọn (hoặc lấy từ tên file .fmf) vì tool chưa đọc được sơ đồ/vai trò trong save. Không phải dự đoán kết quả trận đấu.")) } };
 
             // League benchmark runs off the UI thread: every club in the same division, rated with the same formation and style.
+            ulong? ownDivAddress = ownClub.Representative.Division is { Address: not 0 } ownDiv ? ownDiv.Address : null;
             string division = ownClub.Representative.DivisionName;
-            if (division.Length == 0) { benchmark.Content = Txt(Loc.T("The club's league isn't known.", "Chưa biết CLB đá ở giải nào."), 12.5, false, UiKit.TextMuted); return; }
-            var peers = clubs.Where(c => c.Representative.DivisionName == division && squads.ContainsKey(c.Representative.Club!.Address)).ToArray();
+            if (ownDivAddress is null && division.Length == 0) { benchmark.Content = Txt(Loc.T("The club's league isn't known.", "Chưa biết CLB đá ở giải nào."), UiTokens.FontBody, false, UiKit.TextMuted); return; }
+            var peers = clubs.Where(c =>
+            {
+                if (!squads.ContainsKey(c.Representative.Club!.Address)) return false;
+                if (ownDivAddress is { } addr)
+                    return c.Representative.Division?.Address == addr;
+                return c.Representative.DivisionName == division;
+            }).ToArray();
             var formationNow = mine.GetFormation(); var styleNow = mine.GetStyle(); ulong ownAddress = ownClub.Representative.Club!.Address;
-            _ = Task.Run(() => peers.Select(c => (Club: c, Score: c.Representative.Club!.Address == ownAddress ? own : RateTactics(squads[c.Representative.Club!.Address], formationNow, styleNow))).ToArray())
+            _ = Task.Run(() => peers.Select(c => (Club: c, Score: c.Representative.Club!.Address == ownAddress ? own : RateTactics(squads[c.Representative.Club!.Address], formationNow, styleNow, useBestRoles))).ToArray())
                 .ContinueWith(task => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
                     if (version != renderVersion || task.Status != TaskStatus.RanToCompletion) return;
                     var rated = task.Result;
-                    var list = new StackPanel { Spacing = 8 };
-                    list.Children.Add(Txt(Loc.T($"{division} · {rated.Length} clubs, all rated with {formationNow.Name} · {StyleName(styleNow)}", $"{division} · {rated.Length} CLB, cùng chấm với {formationNow.Name} · {StyleName(styleNow)}"), 11.5, false, UiKit.TextMuted));
+                    var list = new StackPanel { Spacing = UiTokens.SpaceSm };
+                    list.Children.Add(Txt(Loc.T($"{division} · {rated.Length} clubs, all rated with {formationNow.Name} · {StyleName(styleNow)}", $"{division} · {rated.Length} CLB, cùng chấm với {formationNow.Name} · {StyleName(styleNow)}"), UiTokens.FontCaption, false, UiKit.TextMuted));
                     foreach (var (label, metric) in new (string, Func<TacticsScore, double>)[] { (Loc.T("Overall", "Tổng thể"), s => s.Overall), (Loc.T("Attack", "Tấn công"), s => s.Attack), (Loc.T("Midfield", "Tuyến giữa"), s => s.Midfield), (Loc.T("Defence", "Phòng ngự"), s => s.Defence), (Loc.T("Bench depth", "Chiều sâu"), s => s.Depth) })
                     {
                         int rank = 1 + rated.Count(r => metric(r.Score) > metric(own));
                         double share = rated.Length <= 1 ? 0 : (rank - 1) / (double)(rated.Length - 1);
-                        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("110,*,90"), ColumnSpacing = 10 };
-                        row.Children.Add(Txt(label, 12.5, false, UiKit.TextPrimary));
+                        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("110,*,90"), ColumnSpacing = UiTokens.SpaceMd };
+                        row.Children.Add(Txt(label, UiTokens.FontBody, false, UiKit.TextPrimary));
                         var bar = new ProgressBar { Minimum = 0, Maximum = 1, Value = 1 - share, Height = 8, VerticalAlignment = VerticalAlignment.Center,
                             Foreground = UiKit.Brush(share <= .25 ? "#22C55E" : share <= .5 ? "#84CC16" : share <= .75 ? "#EAB308" : "#F97316") };
                         Grid.SetColumn(bar, 1); row.Children.Add(bar);
-                        var place = Txt(Loc.T($"#{rank}/{rated.Length}", $"Hạng {rank}/{rated.Length}"), 12.5, true, UiKit.TextPrimary); place.HorizontalAlignment = HorizontalAlignment.Right;
+                        var place = Txt(Loc.T($"#{rank}/{rated.Length}", $"Hạng {rank}/{rated.Length}"), UiTokens.FontBody, true, UiKit.TextPrimary); place.HorizontalAlignment = HorizontalAlignment.Right;
                         Grid.SetColumn(place, 2); row.Children.Add(place);
                         list.Children.Add(row);
                     }
                     benchmark.Content = list;
                 }));
         }
+        requestRender = Render;
         mine.OnChange(Render); rival.OnChange(Render);
+        bestRolesToggle.IsCheckedChanged += (_, _) => Render();
         mine.OnChange(() => step1.Done(mine.GetClub() is not null));
         rival.OnChange(() => { var has = rival.GetClub() is not null; rivalTactic.IsVisible = has; step3.Done(has); });
         var communityPanel = CommunityTacticsPanel((formation, style) => mine.Set(formation, style));
@@ -479,12 +711,30 @@ public sealed partial class MainWindow
             if (communityPanel.IsVisible) communityPanel.BringIntoView();
         };
         Render();
-        var steps = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 12 };
+        var steps = new Grid { Name = "TacticsSetupSteps", ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = UiTokens.SpaceMd };
         steps.Children.Add(step2.Step);
         Grid.SetColumn(step1.Step, 1); steps.Children.Add(step1.Step);
         Grid.SetColumn(step3.Step, 2); steps.Children.Add(step3.Step);
-        return new StackPanel { Spacing = 14, Margin = new Thickness(0, 10), Children = {
-            ScreenLayout.Heading("Tactics Rating", Loc.T("Rate a lineup by formation and style, against a rival or any team in the save.", "Chấm điểm đội hình theo sơ đồ và lối đá, so với đối thủ hay bất kỳ đội nào trong save.")),
+        var toggleSetup = new Button
+        {
+            Content = Loc.T("Hide setup", "Ẩn thiết lập"),
+            Height = UiTokens.ControlCompact,
+            MinHeight = UiTokens.ControlCompact,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        toggleSetup.Click += (_, _) =>
+        {
+            steps.IsVisible = !steps.IsVisible;
+            toggleSetup.Content = steps.IsVisible
+                ? Loc.T("Hide setup", "Ẩn thiết lập")
+                : Loc.T("Show setup", "Hiện thiết lập");
+        };
+        var headerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = UiTokens.SpaceMd };
+        headerRow.Children.Add(ScreenLayout.Heading("Tactics Rating", Loc.T("Rate a lineup by formation and style, against a rival or any team in the save.", "Chấm điểm đội hình theo sơ đồ và lối đá, so với đối thủ hay bất kỳ đội nào trong save.")));
+        Grid.SetColumn(toggleSetup, 1);
+        headerRow.Children.Add(toggleSetup);
+        return new StackPanel { Spacing = UiTokens.SpaceMd, Margin = new Thickness(0, UiTokens.SpaceMd), Children = {
+            headerRow,
             steps,
             communityPanel,
             result } };

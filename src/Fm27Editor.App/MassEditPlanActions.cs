@@ -55,9 +55,11 @@ internal sealed partial class MassEditWindow
                 return count;
             }));
         }
-        if (planMatchCaToPa)
-            rows.AddRange(players.Select(player => MassRow.Change(player.DisplayName, "Current Ability", player.CurrentAbility, player.PotentialAbility,
-                () => { session.Writer.SetCurrentAbility(player, player.PotentialAbility); return 1; })));
+        if (planPlayerMatchCaToPa)
+            rows.AddRange(players
+                .Where(player => player.CurrentAbility != player.PotentialAbility)
+                .Select(player => MassRow.Change(player.DisplayName, "Current Ability", player.CurrentAbility, player.PotentialAbility,
+                    () => { session.Writer.SetCurrentAbility(player, player.PotentialAbility); return 1; })));
         AddContractActions(rows, players, everyone);
     }
 }

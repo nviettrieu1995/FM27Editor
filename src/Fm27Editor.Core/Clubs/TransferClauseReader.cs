@@ -284,7 +284,7 @@ public sealed class TransferClauseReader(IProcessMemory memory, OffsetProfile pr
             {
                 int index = BitConverter.ToInt32(b, 0x24);
                 clauses.Add(new(c, TransferClauseKind.CompetitionBonus, player, Club(BitConverter.ToUInt64(b, 0x30)),
-                    BitConverter.ToInt32(b, 0x28), null, null, null, null, index, competitions?.GetValueOrDefault(index),
+                    BitConverter.ToInt32(b, 0x28), null, null, null, null, index, _competitions?.GetValueOrDefault(index),
                     Date(BitConverter.ToInt16(b, 0x10), BitConverter.ToInt16(b, 0x12)), origin, Convert.ToHexString(b)));
             }
         }

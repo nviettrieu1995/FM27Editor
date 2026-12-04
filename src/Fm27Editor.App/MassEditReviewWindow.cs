@@ -169,10 +169,13 @@ internal sealed class MassEditReviewWindow : Window
             status.Text = cts.IsCancellationRequested
                 ? Loc.F("Cancelled: {0:N0} value(s) written. Continue in FM to see updates.", written)
                 : Loc.F("{0:N0} value(s) written. Continue in FM to see updates.", written);
-            foreach (var page in chosen) { pages.Remove(page); tabBar.Children.Remove(page.Tab); }
-            if (selected is null || !pages.Contains(selected)) Select(pages.FirstOrDefault());
-            // Done when nothing applicable is left (tables holding only refused lines do not keep the window open).
-            if (!cts.IsCancellationRequested && pages.All(p => p.Plan.Selected == 0)) { applyCts = null; Close(); return; }
+            if (!cts.IsCancellationRequested)
+            {
+                foreach (var page in chosen) { pages.Remove(page); tabBar.Children.Remove(page.Tab); }
+                if (selected is null || !pages.Contains(selected)) Select(pages.FirstOrDefault());
+                // Done when nothing applicable is left (tables holding only refused lines do not keep the window open).
+                if (pages.All(p => p.Plan.Selected == 0)) { applyCts = null; Close(); return; }
+            }
             Visit();
             Refresh();
         }

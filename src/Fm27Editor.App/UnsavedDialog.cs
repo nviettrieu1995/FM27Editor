@@ -11,10 +11,11 @@ namespace Fm27Editor.App;
 /// </summary>
 internal sealed class UnsavedDialog : Window
 {
-    public bool CanSave { get; init; } = true;
+    internal bool CanSave { get; }
 
     public UnsavedDialog(bool canSave = true)
     {
+        CanSave = canSave;
         Title = Loc.S("Unsaved changes");
         Width = 430;
         SizeToContent = SizeToContent.Height;
@@ -54,6 +55,6 @@ internal sealed class UnsavedDialog : Window
     }
 
     /// <summary>Save is only offered for the tab that is showing; a background tab can only be discarded or kept.</summary>
-    public static async Task<int> Ask(Window owner, bool canSave = true) { var dialog = new UnsavedDialog { CanSave = canSave }; return await dialog.ShowDialog<int?>(owner) ?? 2; }
+    public static async Task<int> Ask(Window owner, bool canSave = true) { var dialog = new UnsavedDialog(canSave); return await dialog.ShowDialog<int?>(owner) ?? 2; }
 }
 

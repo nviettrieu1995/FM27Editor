@@ -1,4 +1,6 @@
-﻿using Avalonia.Platform.Storage;
+﻿using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Platform.Storage;
 using Fm27Editor.Core.Players;
 using System.Text;
 
@@ -8,6 +10,46 @@ public sealed partial class MainWindow
 {
     static readonly FilePickerFileType AttributeJson = new("JSON") { Patterns = ["*.json"] };
     static readonly FilePickerFileType AttributeCsv = new("CSV") { Patterns = ["*.csv"] };
+
+    async Task CopyPlayerAttributesAsync(PlayerRecord player)
+    {
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard ?? Clipboard;
+            if (clipboard is null) return;
+            string json = PlayerAttributeFile.Export(player, csv: false);
+            await clipboard.SetTextAsync(json);
+            status.Text = Loc.T("Attributes copied to clipboard", "Đã sao chép chỉ số vào clipboard");
+        }
+        catch (Exception ex) { status.Text = Loc.F("Export failed: {0}", UserMessage.For(ex)); }
+    }
+
+    async Task PastePlayerAttributesAsync(PlayerRecord player)
+    {
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard ?? Clipboard;
+            if (clipboard is null) return;
+            string? content = await clipboard.TryGetTextAsync();
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                status.Text = Loc.T("Clipboard has no attribute data", "Clipboard không có dữ liệu chỉ số");
+                return;
+            }
+            bool csv = content.TrimStart('\uFEFF', ' ', '\t', '\r', '\n').StartsWith("Attribute,Value", StringComparison.Ordinal);
+            var values = PlayerAttributeFile.Parse(content, csv);
+            if (selected?.Address != player.Address) throw new InvalidOperationException(Loc.S("Player changed while choosing the file"));
+            if (!drafts.TryGetValue(player.Address, out var draft)) drafts[player.Address] = draft = new PlayerDraft(player);
+            PlayerAttributeFile.Stage(draft, values);
+            RenderEditor();
+            int unknown = Enum.GetValues<PersonalityAttribute>().Count(a => values[$"Personality.{a}"] == 0);
+            status.Text = unknown == 0
+                ? Loc.F("{0} unsaved change(s)", draft.Count)
+                : Loc.F("{0} unsaved change(s); {1} unknown personality value(s) skipped", draft.Count, unknown);
+            if (draft.Count > 0) SetActiveTabDirty(true);
+        }
+        catch (Exception ex) { status.Text = Loc.T($"Paste attributes failed: {UserMessage.For(ex)}", $"Dán chỉ số thất bại: {UserMessage.For(ex)}"); }
+    }
 
     async Task ExportPlayerAttributesAsync(PlayerRecord player)
     {
@@ -69,6 +111,7 @@ public sealed partial class MainWindow
             });
             if (file is null) return;
             await using var stream = await file.OpenWriteAsync();
+            stream.SetLength(0);
             await Task.Run(() =>
             {
                 if (json) PlayerExport.WriteJson(stream, players);

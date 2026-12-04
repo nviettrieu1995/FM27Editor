@@ -69,6 +69,6 @@ public sealed partial class MainWindow
         };
         cancel.Click += (_, _) => pending?.Cancel();
         panel.DetachedFromVisualTree += (_, _) => { pending?.Cancel(); ++version; refresh.IsEnabled = fetch.IsEnabled = true; cancel.IsEnabled = false; };
-        return UiKit.Card(Loc.T("FMBase library", "Thư viện FMBase"), panel);
+        return UiKit.Card("FMBase library", panel);
     }
 }

@@ -26,8 +26,8 @@ public sealed partial class MainWindow
 
         var fields = new List<(StaffTendency Row, ComboBox Type, TextBox Box)>();
         var save = new Button { IsVisible = false, Content = Loc.S("Save changes"), IsEnabled = false, Classes = { "accent" } };
-        static byte Code(ComboBox box) => ((TendencyChoice)box.SelectedItem!).Code;
-        bool Pending() => fields.Any(f => f.Box.Text != f.Row.Level.ToString(Inv) || Code(f.Type) != f.Row.Type);
+        static byte Code(ComboBox box, byte fallback) => box.SelectedItem is TendencyChoice choice ? choice.Code : fallback;
+        bool Pending() => fields.Any(f => f.Box.Text != f.Row.Level.ToString(Inv) || Code(f.Type, f.Row.Type) != f.Row.Type);
         void Refresh() => save.IsEnabled = Pending();
 
         var list = new StackPanel { Spacing = 0 };
@@ -60,7 +60,8 @@ public sealed partial class MainWindow
             foreach (var (row, type, box) in fields)
             {
                 if (!int.TryParse(box.Text, out int value) || value is < 0 or > 20) { status.Text = Loc.S("Tendency level must be between 0 and 20"); return; }
-                if (value != row.Level || Code(type) != row.Type) changes.Add((row, Code(type), value));
+                byte selectedType = Code(type, row.Type);
+                if (value != row.Level || selectedType != row.Type) changes.Add((row, selectedType, value));
             }
             int written = 0;
             try

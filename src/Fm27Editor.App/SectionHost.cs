@@ -36,17 +36,21 @@ static class SectionHost
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public override string ToString() => Label;
     }
-    /// <summary>Rail lists by entity, so the shell can put a star on the section that holds unsaved edits.</summary>
-    static readonly Dictionary<string, (ListBox List, List<Entry> Items, object? Owner)> Rails = [];
-    static readonly Dictionary<string, HashSet<string>> DirtyKeys = [];
+    sealed class RailState(string entity, ListBox list, List<Entry> items, object? owner)
+    {
+        public string Entity { get; } = entity;
+        public ListBox List { get; } = list;
+        public List<Entry> Items { get; } = items;
+        public object? Owner { get; } = owner;
+        public HashSet<string> WatchedKeys { get; } = [];
+        public HashSet<string> DirtyKeys { get; } = [];
+    }
 
-    /// <summary>
-    /// Sections whose own (hidden) Save button is enabled: every child tab with its own pending edits (Relationships,
-    /// Contract, Languages, Injury …) keeps a hidden "Save changes"-style button that the shell's one Save presses. Its
-    /// IsEnabled is the tab's "has unsaved edits", so the star follows it without each tab reporting anything.
-    /// </summary>
-    static readonly Dictionary<string, HashSet<string>> WatchedKeys = [];
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Tuple<string, string>> Bodies = new();
+    /// <summary>Active rail per entity kind, plus per-list/per-owner tables so multiple open tabs stay independent.</summary>
+    static readonly Dictionary<string, RailState> Rails = [];
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ListBox, RailState> StatesByList = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, List<WeakReference<RailState>>> OwnedStates = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Tuple<string, string, RailState>> Bodies = new();
 
     /// <summary>Raised when a section's own pending edits appear (true) or are all gone (false).</summary>
     public static event Action<string, bool>? SectionEdited;
@@ -61,8 +65,17 @@ static class SectionHost
         InputElement.IsEnabledProperty.Changed.AddClassHandler<Button>((button, _) => OnSaveButtonChanged(button));
         Fm27Editor.Core.Settings.LanguageSetting.Changed += () =>
         {
-            foreach (var (_, items, _) in Rails.Values)
-                foreach (var entry in items) entry.NotifyLabelChanged();
+            var seen = new HashSet<RailState>();
+            foreach (var state in Rails.Values)
+            {
+                if (!seen.Add(state)) continue;
+                foreach (var entry in state.Items) entry.NotifyLabelChanged();
+            }
+            foreach (var (_, state) in StatesByList)
+            {
+                if (!seen.Add(state)) continue;
+                foreach (var entry in state.Items) entry.NotifyLabelChanged();
+            }
         };
     }
 
@@ -72,14 +85,14 @@ static class SectionHost
         foreach (var ancestor in button.GetLogicalAncestors().OfType<Control>())
         {
             if (!Bodies.TryGetValue(ancestor, out var owner)) continue;
-            var (entity, key) = (owner.Item1, owner.Item2);
-            if (!Rails.TryGetValue(entity, out var rail) || !rail.Items.Any(e => ReferenceEquals(e.Section.BuiltBody, ancestor))) return;
+            var (entity, key, state) = (owner.Item1, owner.Item2, owner.Item3);
+            if (!state.Items.Any(e => ReferenceEquals(e.Section.BuiltBody, ancestor))) return;
             bool dirty = ancestor.GetLogicalDescendants().OfType<Button>().Any(IsPendingSave);
-            var set = WatchedKeys.TryGetValue(entity, out var existing) ? existing : (WatchedKeys[entity] = []);
-            bool changed = dirty ? set.Add(key) : set.Remove(key);
+            bool changed = dirty ? state.WatchedKeys.Add(key) : state.WatchedKeys.Remove(key);
             if (!changed) return;
-            Apply(entity);
-            SectionEdited?.Invoke(entity, dirty);
+            Apply(state);
+            if (Rails.TryGetValue(entity, out var active) && ReferenceEquals(active, state))
+                SectionEdited?.Invoke(entity, dirty);
             return;
         }
     }
@@ -88,12 +101,31 @@ static class SectionHost
     public static void Release(object owner)
     {
         foreach (var (entity, rail) in Rails.Where(pair => ReferenceEquals(pair.Value.Owner, owner)).ToArray())
-        {
             Rails.Remove(entity);
-            DirtyKeys.Remove(entity);
-            WatchedKeys.Remove(entity);
-            foreach (var entry in rail.Items)
-                if (entry.Section.BuiltBody is { } body) Bodies.Remove(body);
+
+        if (OwnedStates.TryGetValue(owner, out var refs))
+        {
+            foreach (var wr in refs)
+            {
+                if (!wr.TryGetTarget(out var state)) continue;
+                foreach (var entry in state.Items)
+                    if (entry.Section.BuiltBody is { } body) Bodies.Remove(body);
+                state.Items.Clear();
+                state.WatchedKeys.Clear();
+                state.DirtyKeys.Clear();
+                StatesByList.Remove(state.List);
+            }
+            OwnedStates.Remove(owner);
+        }
+    }
+
+    /// <summary>Switches the active rail pointer for <paramref name="entity"/> back to an existing tab's rail host.</summary>
+    public static void Activate(string entity, ContentControl? railHost)
+    {
+        if (railHost?.Content is ListBox list && StatesByList.TryGetValue(list, out var state) && state.Entity == entity)
+        {
+            Rails[entity] = state;
+            Apply(state);
         }
     }
 
@@ -101,7 +133,7 @@ static class SectionHost
         Rails.TryGetValue(entity, out var rail) && ReferenceEquals(rail.Owner, owner);
 
     static readonly Dictionary<string, string> SelectedKey = [];
-    const string DragFormat = "fm27-section";
+    static readonly DataFormat<string> DragFormat = DataFormat.CreateStringApplicationFormat("fm27-section");
 
     /// <summary>Key of the section currently open in the rail, or null when that entity's rail is not built.</summary>
     public static string? Selected(string entity) => Rails.TryGetValue(entity, out var rail) ? (rail.List.SelectedItem as Entry)?.Section.Key : null;
@@ -116,34 +148,27 @@ static class SectionHost
     /// <summary>Stars every section in that rail whose key is in <paramref name="keys"/> (FMRTE marks each child tab that holds unsaved edits).</summary>
     public static void MarkDirty(string entity, IReadOnlyCollection<string> keys)
     {
-        var set = DirtyKeys.TryGetValue(entity, out var existing) ? existing : (DirtyKeys[entity] = []);
-        set.Clear();
-        set.UnionWith(keys);
-        Apply(entity);
+        if (!Rails.TryGetValue(entity, out var state)) return;
+        state.DirtyKeys.Clear();
+        state.DirtyKeys.UnionWith(keys);
+        Apply(state);
     }
 
-    static void Apply(string entity)
+    static void Apply(RailState state)
     {
-        if (!Rails.TryGetValue(entity, out var rail)) return;
-        var keys = new HashSet<string>(DirtyKeys.TryGetValue(entity, out var set) ? set : []);
-        if (WatchedKeys.TryGetValue(entity, out var watched)) keys.UnionWith(watched);
-        bool changed = false;
-        foreach (var item in rail.Items)
+        var keys = new HashSet<string>(state.DirtyKeys);
+        keys.UnionWith(state.WatchedKeys);
+        foreach (var item in state.Items)
         {
             bool dirty = keys.Contains(item.Section.Key);
-            if (item.Dirty == dirty) continue;
-            item.Dirty = dirty;
-            changed = true;
+            if (item.Dirty != dirty) item.Dirty = dirty;
         }
-        _ = changed;
     }
     public static Control Build(string entity, IReadOnlyList<Section> sections, string? selectKey = null, Action<string>? onSelected = null, ContentControl? railHost = null, object? owner = null)
     {
         if (sections.Count == 0) return new Panel();
 
         if (selectKey is not null) SelectedKey[entity] = selectKey;
-        // New bodies: the old ones' pending edits went with them.
-        WatchedKeys.Remove(entity);
 
         var byKey = sections.ToDictionary(s => s.Key, StringComparer.Ordinal);
         string orderKey = entity == "player" ? "player-workspace-v4" : entity;
@@ -159,6 +184,14 @@ static class SectionHost
         };
 
         var list = CreateRailListBox(stretchVertically: entity != "player");
+        var state = new RailState(entity, list, items, owner);
+        StatesByList.AddOrUpdate(list, state);
+        if (owner is not null)
+        {
+            var owned = OwnedStates.GetOrCreateValue(owner);
+            owned.RemoveAll(wr => !wr.TryGetTarget(out _));
+            owned.Add(new WeakReference<RailState>(state));
+        }
         var sectionTitle = new TextBlock { FontSize = 19, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, Margin = new Thickness(10, 2, 0, 14), TextWrapping = TextWrapping.Wrap };
         Control pageFrame = entity == "player" ? content : new StackPanel { Children = { sectionTitle, content } };
         if (entity == "player") list.Styles.Add(new Style(x => x.OfType<ListBoxItem>())
@@ -199,14 +232,14 @@ static class SectionHost
                 if (!mountedPlayerPages.Children.Contains(entry.Section.Body)) mountedPlayerPages.Children.Add(entry.Section.Body);
                 entry.Section.Body.IsVisible = true;
             }
-            Bodies.AddOrUpdate(entry.Section.Body, Tuple.Create(entity, entry.Section.Key));
+            Bodies.AddOrUpdate(entry.Section.Body, Tuple.Create(entity, entry.Section.Key, state));
             SelectedKey[entity] = entry.Section.Key;
             onSelected?.Invoke(entry.Section.Key);
         };
 
         list.ItemsSource = items;
         // Registered at once (it used to be only after a drag), so MarkDirty and Selected find this rail.
-        Rails[entity] = (list, items, owner);
+        Rails[entity] = state;
         int start = SelectedKey.TryGetValue(entity, out var key) ? items.FindIndex(i => i.Section.Key == key) : 0;
         Select(start);
 
@@ -238,19 +271,26 @@ static class SectionHost
             if (Math.Abs(position.Y - startPos.Y) < 8) return;
             if (dragFrom < 0 || dragFrom >= items.Count) return;
             pressed = null;
-            var data = new DataObject();
-            data.Set(DragFormat, dragFrom);
-            await DragDrop.DoDragDrop(e, data, DragDropEffects.Move);
+            try
+            {
+                var data = new DataTransfer();
+                data.Add(DataTransferItem.Create(DragFormat, dragFrom.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                await DragDrop.DoDragDropAsync(e, data, DragDropEffects.Move);
+            }
+            catch (Exception ex) { _ = UserMessage.For(ex); }
         };
 
         list.PointerReleased += (_, _) => pressed = null;
 
         DragDrop.SetAllowDrop(list, true);
-        list.AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = DragDropEffects.Move);
+        list.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+            e.DragEffects = e.DataTransfer.Contains(DragFormat) ? DragDropEffects.Move : DragDropEffects.None);
         list.AddHandler(DragDrop.DropEvent, (_, e) =>
         {
-            if (!e.Data.Contains(DragFormat)) return;
-            if (e.Data.Get(DragFormat) is not int from || from < 0 || from >= items.Count) return;
+            if (!e.DataTransfer.Contains(DragFormat)) return;
+            if (e.DataTransfer.TryGetValue(DragFormat) is not { } raw
+                || !int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int from)
+                || from < 0 || from >= items.Count) return;
             int to = IndexAt(e.GetPosition(list).Y);
             if (to < 0 || to >= items.Count || to == from) return;
 
@@ -259,12 +299,12 @@ static class SectionHost
             items.Insert(to, moved);
             list.ItemsSource = null;
             list.ItemsSource = items;
-            Rails[entity] = (list, items, owner);
+            Rails[entity] = state;
             list.SelectedItem = moved;
             UiOrderStore.Save(orderKey, [.. items.Select(i => i.Section.Key)]);
         });
 
-        Apply(entity);
+        Apply(state);
         if (railHost is not null)
         {
             railHost.Content = list;

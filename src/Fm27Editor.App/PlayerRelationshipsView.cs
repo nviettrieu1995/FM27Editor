@@ -42,7 +42,7 @@ public sealed partial class MainWindow
     /// Relationships of a player or a staff member: every relation type in RelationCatalog, in the shared list-and-form layout.
     /// Other Nation Caps / Youth Caps rows keep Caps at +0xC and Goals at +0xD (Frida trace on Haaland, 10/11/2026; FMRTE clamps both to 127).
     /// </summary>
-    Control RelationshipsPanel(PersonOwner player, Action rerender)
+    Control RelationshipsPanel(PersonOwner player, Action rerender, string ownerKind = "Player")
     {
         var panel = new StackPanel { Spacing = 8 };
         var statuses = backend.Session.ReadStatuses(player);
@@ -192,15 +192,19 @@ public sealed partial class MainWindow
             d.Value.TextChanged += (_, _) => Relabel();
             targetButton.Click += async (_, _) =>
             {
-                if (d.Type is not { Target: not RelationTargetKind.None } type) return;
-                var options = TargetChoices(type.Target);
-                var chosen = await PickerDialog.Show<RelationTarget>(this, Loc.S(type.Name),
-                    q => options.Where(t => Matches(t.Label, q)).Take(200).Select(t => (t.Label, t)).ToList());
-                if (chosen is null) return;
-                d.Target = chosen;
-                targetButton.Content = chosen.Label;
-                ToolTip.SetTip(targetButton, chosen.Label);
-                Relabel();
+                try
+                {
+                    if (d.Type is not { Target: not RelationTargetKind.None } type) return;
+                    var options = TargetChoices(type.Target);
+                    var chosen = await PickerDialog.Show<RelationTarget>(this, Loc.S(type.Name),
+                        q => options.Where(t => Matches(t.Label, q)).Take(200).Select(t => (t.Label, t)).ToList());
+                    if (chosen is null) return;
+                    d.Target = chosen;
+                    targetButton.Content = chosen.Label;
+                    ToolTip.SetTip(targetButton, chosen.Label);
+                    Relabel();
+                }
+                catch (Exception ex) { status.Text = UserMessage.For(ex); }
             };
             // The group the user is on already says the type; the Other group leaves it to them.
             if (RelationTypeOf(group) is { } implied) typeBox.SelectedIndex = RelationCatalog.All.ToList().FindIndex(t => t.Code == implied);
@@ -229,11 +233,16 @@ public sealed partial class MainWindow
             byte value = type.Value, flags = type.Flags;
             if (type.Code is CapsType or YouthCapsType)
             {
-                if (!byte.TryParse(d.Value!.Text, out value) || value > 127 || !byte.TryParse(d.Goals!.Text, out flags) || flags > 127)
+                if (!byte.TryParse(d.Value!.Text, NumberStyles.Integer, Inv, out value) || value > 127 || !byte.TryParse(d.Goals!.Text, NumberStyles.Integer, Inv, out flags) || flags > 127)
                     throw new InvalidOperationException(Loc.S("Other Nation Caps: Caps and Goals are 0–127"));
             }
-            else if (type.Code == OtherNationalityType) flags = (byte)infoCodes[d.Info!.SelectedIndex];
-            else if (!byte.TryParse(d.Value!.Text, out value)) throw new InvalidOperationException(Loc.F("{0}: enter a value", Loc.S(type.Name)));
+            else if (type.Code == OtherNationalityType)
+            {
+                if (d.Info is null || d.Info.SelectedIndex < 0 || d.Info.SelectedIndex >= infoCodes.Count)
+                    throw new InvalidOperationException(Loc.F("{0}: choose info", Loc.S(type.Name)));
+                flags = (byte)infoCodes[d.Info.SelectedIndex];
+            }
+            else if (!byte.TryParse(d.Value!.Text, NumberStyles.Integer, Inv, out value)) throw new InvalidOperationException(Loc.F("{0}: enter a value", Loc.S(type.Name)));
             if (RelationCatalog.HasPermanent(type.Code)) flags = d.Permanent!.IsChecked == true ? PermanentFlag : (byte)0;
             int plus8 = RelationCatalog.HasReason(type.Code) ? Math.Max(d.Reason!.SelectedIndex, 0) : type.Plus8;
             return new RelationDraft(type, target, plus8, value, flags);
@@ -244,7 +253,7 @@ public sealed partial class MainWindow
             {
                 var session = backend.Session;
                 var toAdd = drafts.Select(ToDraft).ToList();
-                backend.Edits.Execute("Player", player.Name, "Page save", () =>
+                backend.Edits.Execute(ownerKind, player.Name, "Page save", () =>
                 {
                     var writer = new RelationshipWriter(session.Memory, session.Profile, session.Game.ModuleBase);
                     foreach (var e in edits.Where(x => !removed.Contains(x.Entry) && x.Changed()))
@@ -252,17 +261,18 @@ public sealed partial class MainWindow
                         var entry = e.Entry;
                         if (entry.Type is CapsType or YouthCapsType)
                         {
-                            if (!byte.TryParse(e.Caps!.Text, out var caps) || caps > 127 || !byte.TryParse(e.Goals!.Text, out var goals) || goals > 127)
+                            if (!byte.TryParse(e.Caps!.Text, NumberStyles.Integer, Inv, out var caps) || caps > 127 || !byte.TryParse(e.Goals!.Text, NumberStyles.Integer, Inv, out var goals) || goals > 127)
                                 throw new InvalidOperationException(Loc.S("Other Nation Caps: Caps and Goals are 0–127"));
                             writer.UpdateEntry(player, entry, entry.Plus8, caps, goals);
                         }
                         else if (entry.Type == OtherNationalityType)
                         {
-                            writer.UpdateEntry(player, entry, entry.Plus8, entry.Value, (byte)infoCodes[e.Info!.SelectedIndex]);
+                            if (e.Info is { SelectedIndex: >= 0 and var infoIdx } && infoIdx < infoCodes.Count)
+                                writer.UpdateEntry(player, entry, entry.Plus8, entry.Value, (byte)infoCodes[infoIdx]);
                         }
                         else
                         {
-                            if (!byte.TryParse(e.Caps!.Text, out var value) || value is < 1 or > 100)
+                            if (!byte.TryParse(e.Caps!.Text, NumberStyles.Integer, Inv, out var value) || value is < 1 or > 100)
                                 throw new InvalidOperationException(Loc.S("Relationships: enter a value 1–100"));
                             // An untouched box keeps the game's byte (0x4E exists); only a real change writes 0x4F / 0.
                             byte flags = e.PermanentChanged() ? (e.Permanent!.IsChecked == true ? PermanentFlag : (byte)0) : entry.Flags;
@@ -273,7 +283,7 @@ public sealed partial class MainWindow
                     foreach (var gone in removed)
                     {
                         var now = session.ReadStatuses(player).Entries.FirstOrDefault(x => x.Type == gone.Type && x.Target == gone.Target && x.Snapshot == gone.Snapshot)
-                            ?? throw new StaleObjectException("The relationship is no longer in the list");
+                            ?? throw new StaleObjectException(Loc.S("The relationship is no longer in the list"));
                         writer.RemoveEntry(player, now);
                     }
                     foreach (var draft in toAdd) writer.AddEntry(player, session.ReadStatuses(player), draft, session.AllocateGameBlock);
@@ -311,7 +321,7 @@ public sealed partial class MainWindow
             if (Entry.Type is 0x68 or 0x6B)
                 return Caps is not null && (Caps.Text != Entry.Value.ToString(CultureInfo.InvariantCulture) || Goals?.Text != Entry.Flags.ToString(CultureInfo.InvariantCulture));
             if (Entry.Type == 0x09)
-                return Info?.SelectedIndex is { } i && (byte)RelationshipWriter.OtherNationalityInfos[i] != Entry.Flags;
+                return Info?.SelectedIndex is { } i && i >= 0 && i < RelationshipWriter.OtherNationalityInfos.Count && (byte)RelationshipWriter.OtherNationalityInfos[i] != Entry.Flags;
             if (Caps is null) return false;   // read-only row (no editable control)
             return Caps.Text != Entry.Value.ToString(CultureInfo.InvariantCulture) || (Reason is not null && Reason.SelectedIndex != Entry.Plus8) || PermanentChanged();
         }

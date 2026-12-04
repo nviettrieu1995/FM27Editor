@@ -96,7 +96,7 @@ public static class WonderkidGenerator
     internal static byte[] Raw(IReadOnlyDictionary<PlayerAttribute, int> attributes, PlayerRecord? preserve = null)
     {
         var raw = new byte[64];
-        foreach (var (a, v) in attributes) raw[(int)a] = preserve is not null && preserve.Attribute(a) == v ? preserve.Raw(a) : (byte)(v * 5);
+        foreach (var (a, v) in attributes) raw[(int)a] = preserve is not null && preserve.Attribute(a) == v ? preserve.Raw(a) : AttributeScaling.ToRaw(v, preserve?.AttributeScale ?? 5);
         return raw;
     }
 

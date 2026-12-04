@@ -1,4 +1,5 @@
-﻿using Avalonia;
+﻿using System.Globalization;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Fm27Editor.Core.Players;
@@ -29,10 +30,14 @@ public sealed partial class MainWindow
         {
             error = Loc.F("Unavailability: enter whole numbers, a date like {0}, 1 day or more, 0–127 matches and a fulfilled count within that total", DateSetting.Hint);
             int days = -1;
-            if (!int.TryParse(Item.Text, out var item) || !int.TryParse(Points.Text, out var points) || (!string.IsNullOrWhiteSpace(Days.Text) && !int.TryParse(Days.Text, out days))
-                || !int.TryParse(Matches.Text, out var matches) || !int.TryParse(Fulfilled.Text, out var fulfilled)
+            bool hasDays = !string.IsNullOrWhiteSpace(Days.Text);
+            if (!int.TryParse(Item.Text, NumberStyles.Integer, Inv, out var item)
+                || !int.TryParse(Points.Text, NumberStyles.Integer, Inv, out var points)
+                || (hasDays && (!int.TryParse(Days.Text, NumberStyles.Integer, Inv, out days) || days is < 1 or > short.MaxValue))
+                || !int.TryParse(Matches.Text, NumberStyles.Integer, Inv, out var matches)
+                || !int.TryParse(Fulfilled.Text, NumberStyles.Integer, Inv, out var fulfilled)
                 || !DateSetting.TryParse(Start.Text, out var start)
-                || points is < 0 or > 127 || days is < 1 or > short.MaxValue || matches is < 0 or > 127 || fulfilled < 0 || fulfilled > matches)
+                || points is < 0 or > 127 || matches is < 0 or > 127 || fulfilled < 0 || fulfilled > matches)
                 return null;
             int scope = ScopeCode(scopeFallback);
             if (!(BanLabels.Scopes.FirstOrDefault(s => s.Code == scope)?.HasItem ?? true)) item = -1;
@@ -90,10 +95,31 @@ public sealed partial class MainWindow
         string done = Loc.S("Continue in FM to see updates.");
         foreach (var ban in bans)
         {
-            var save = new Button { IsVisible = false, Content = Loc.S("Save"), Classes = { "accent" } };
+            var save = new Button { IsVisible = false, IsEnabled = false, Content = Loc.S("Save"), Classes = { "accent" } };
             var remove = new Button { Content = Loc.S("Remove") };
             var e = BanCard(panel, ban.Scope, ban.ItemId, ban.Reason, ban.Points, ban.Start, ban.Days, ban.Matches, ban.MatchesFulfilled,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, remove } });
+            int initialScopeIdx = e.Scope.SelectedIndex;
+            int initialReasonIdx = e.Reason.SelectedIndex;
+            string initialItem = e.Item.Text ?? "";
+            string initialPoints = e.Points.Text ?? "";
+            string initialStart = e.Start.Text ?? "";
+            string initialDays = e.Days.Text ?? "";
+            string initialMatches = e.Matches.Text ?? "";
+            string initialFulfilled = e.Fulfilled.Text ?? "";
+            void MarkChanged() => save.IsEnabled =
+                e.Scope.SelectedIndex != initialScopeIdx
+                || e.Reason.SelectedIndex != initialReasonIdx
+                || (e.Item.Text ?? "") != initialItem
+                || (e.Points.Text ?? "") != initialPoints
+                || (e.Start.Text ?? "") != initialStart
+                || (e.Days.Text ?? "") != initialDays
+                || (e.Matches.Text ?? "") != initialMatches
+                || (e.Fulfilled.Text ?? "") != initialFulfilled;
+            e.Scope.SelectionChanged += (_, _) => MarkChanged();
+            e.Reason.SelectionChanged += (_, _) => MarkChanged();
+            foreach (var box in new[] { e.Item, e.Points, e.Start, e.Days, e.Matches, e.Fulfilled })
+                box.TextChanged += (_, _) => MarkChanged();
             save.Click += (_, _) =>
             {
                 if (e.Parse(ban.Scope, ban.Reason, out var error) is not { } f) { status.Text = error; return; }

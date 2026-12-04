@@ -272,19 +272,6 @@ public class CompetitionSquadRulesTests
             for (int i = 0; i < values.Length; i++) Q(data + (ulong)(i * 8), values[i]);
             Q(header, data); Q(header + 8, data + (ulong)(values.Length * 8));
         }
-        ulong Primitive(int value) { ulong node = Allocate(); I(node + 8, value); return node; }
-        ulong DictionaryNode(params (string Key, ulong Value)[] entries)
-        {
-            ulong node = Allocate(), header = Allocate(), data = Allocate();
-            Q(node + 8, header); Q(header, data); Q(header + 8, data + (ulong)(entries.Length * 16));
-            for (int i = 0; i < entries.Length; i++)
-            {
-                Put(data + (ulong)(i * 16), Encoding.ASCII.GetBytes(entries[i].Key));
-                Q(data + (ulong)(i * 16 + 8), entries[i].Value);
-            }
-            return node;
-        }
-        ulong ListNode(params ulong[] entries) { ulong node = Allocate(), header = Allocate(); Q(node + 8, header); Vector(header, entries); return node; }
 
         ulong compAddr = Allocate(), holder = Allocate(), common = Allocate(), groups = Allocate(), group = Allocate();
         ulong primaryHolder = Allocate(), primary = Allocate();
@@ -368,7 +355,7 @@ public class CompetitionSquadRulesTests
         var competition = new CompetitionRecord(compAddr, 0, 11, null, null, 0, 0, 0, 0, 0, null, null);
         var snapshot = new CompetitionSquadRulesAccess(memory, profile, module).Read(competition)!;
         Assert.Equal(33, snapshot.MaximumSquadSize);
-        Assert.Equal([12], snapshot.AlsoAppliesTo);
+        Assert.Equal(12, Assert.Single(snapshot.AlsoAppliesTo));
     }
 
     // The three UEFA competitions keep separate holders but resolve to the same rule value object, and FMRTE
@@ -404,7 +391,7 @@ public class CompetitionSquadRulesTests
         var access = new CompetitionSquadRulesAccess(memory, profile, module);
 
         var withPeers = access.ReadRule(champions, 9, null, [champions, europa])!;
-        Assert.Equal([1301396], withPeers.AlsoAppliesTo);
+        Assert.Equal(1301396, Assert.Single(withPeers.AlsoAppliesTo));
         Assert.Empty(access.ReadRule(champions, 9)!.AlsoAppliesTo);
     }
 
@@ -457,7 +444,7 @@ public class CompetitionSquadRulesTests
 
         var snapshot = access.ReadRule(pl, 9, null, [pl, championship, leagueOne])!;
         Assert.Equal(33, snapshot.MaximumSquadSize);
-        Assert.Equal([12], snapshot.AlsoAppliesTo);
+        Assert.Equal(12, Assert.Single(snapshot.AlsoAppliesTo));
         Assert.Equal(44, access.ReadRule(leagueOne, 9, null, [pl, championship, leagueOne])!.MaximumSquadSize);
     }
 }

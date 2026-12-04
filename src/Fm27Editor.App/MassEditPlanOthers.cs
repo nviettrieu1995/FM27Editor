@@ -15,6 +15,9 @@ internal sealed partial class MassEditWindow
         { return [MassRow.Refused(Loc.S("(every target)"), field, ex.Message)]; }
     }
 
+    static StaffRecord? ReloadStaff(Fm27Editor.Core.Game.GameSession session, StaffRecord staff) =>
+        session.Staff.Reload(session.Profile.Staff?.DirectStaffVector == true && staff.StaffAddress != 0 ? staff.StaffAddress : staff.Address);
+
     MassPlan CoachPlan()
     {
         var session = backend.Session;
@@ -27,7 +30,7 @@ internal sealed partial class MassEditWindow
             {
                 case Kind.StaffField:
                     rows.AddRange(Guarded(row.Label, () => StaffMassEdit.Plan(staff, (StaffMassField)row.Index, mode, (int)row.Number)
-                        .Select(c => MassRow.Change(c.Staff.DisplayName, row.Label, c.Before, c.After, () => { StaffMassEdit.Apply(c, session.Staff, session.StaffWriter); if (session.Staff.Reload(c.Staff.Address) is { } written) backend.AcceptFrozenStaffAbility(written); return 1; }))));
+                        .Select(c => MassRow.Change(c.Staff.DisplayName, row.Label, c.Before, c.After, () => { StaffMassEdit.Apply(c, session.Staff, session.StaffWriter); if (ReloadStaff(session, c.Staff) is { } written) backend.AcceptFrozenStaffAbility(written); return 1; }))));
                     break;
                 case Kind.StaffAttribute:
                     rows.AddRange(Guarded(row.Label, () => StaffAttributeMassEdit.Plan(staff, (StaffAttribute)row.Index, mode, (int)row.Number, session.StaffWriter)
@@ -48,9 +51,11 @@ internal sealed partial class MassEditWindow
                     break;
             }
         }
-        if (planMatchCaToPa)
-            rows.AddRange(staff.Select(person => MassRow.Change(person.DisplayName, "Current Ability", person.CurrentAbility, person.PotentialAbility,
-                () => { session.StaffWriter.SetAbility(person, person.PotentialAbility, person.PotentialAbility); if (session.Staff.Reload(person.Address) is { } written) backend.AcceptFrozenStaffAbility(written); return 1; })));
+        if (planCoachMatchCaToPa)
+            rows.AddRange(staff
+                .Where(person => person.CurrentAbility != person.PotentialAbility)
+                .Select(person => MassRow.Change(person.DisplayName, "Current Ability", person.CurrentAbility, person.PotentialAbility,
+                    () => { session.StaffWriter.SetAbility(person, person.PotentialAbility, person.PotentialAbility); if (ReloadStaff(session, person) is { } written) backend.AcceptFrozenStaffAbility(written); return 1; })));
         return new MassPlan("Coach", staff.Count, rows);
     }
 
@@ -69,12 +74,12 @@ internal sealed partial class MassEditWindow
                 stadiums ??= session.Stadiums.LoadAll();
                 rows.AddRange(Guarded(row.Label, () => StadiumMassEdit.Plan(clubs, stadiums, (StadiumField)row.Index, mode, row.Number, row.Min, row.Max,
                     session.Memory, session.Profile, session.ModuleBase)
-                    .Select(c => MassRow.Change(c.Club.DisplayName, row.Label, Money(row, c.Before), Money(row, c.After),
+                    .Select(c => MassRow.Change(c.Club.DisplayName, row.Label, c.Before, c.After,
                         () => { StadiumMassEdit.Apply(c, session.Memory, session.Profile, session.ModuleBase); return 1; }))));
                 continue;
             }
             rows.AddRange(Guarded(row.Label, () => ClubMassEdit.Plan(clubs, (ClubField)row.Index, mode, row.Number, row.Min, row.Max, session.Memory, session.Profile, session.ModuleBase)
-                .Select(c => MassRow.Change(c.Club.DisplayName, row.Label, c.Before, c.After,
+                .Select(c => MassRow.Change(c.Club.DisplayName, row.Label, Money(row, c.Before), Money(row, c.After),
                     () => { ClubMassEdit.Apply(c, session.Memory, session.Profile, session.ModuleBase); return 1; }))));
         }
         return new MassPlan("Club", clubs.Count, rows);
@@ -82,7 +87,7 @@ internal sealed partial class MassEditWindow
 
     /// <summary>Club money in the review is written in the display currency, as on the club screen.</summary>
     static object Money(FieldInput row, long value) =>
-        ClubFieldInfo.All.FirstOrDefault(m => (int)m.Field == row.Index)?.DisplayKind == ClubDisplayKind.Money
+        row.Kind == Kind.ClubField && ClubFieldInfo.All.FirstOrDefault(m => (int)m.Field == row.Index)?.DisplayKind == ClubDisplayKind.Money
             ? Fm27Editor.Core.Settings.CurrencySetting.Format(value) : value;
 
     MassPlan NationPlan()

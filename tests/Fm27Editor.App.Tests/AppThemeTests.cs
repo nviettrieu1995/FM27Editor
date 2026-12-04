@@ -122,6 +122,24 @@ public sealed class AppThemeTests : IDisposable
     }
 
     [Fact]
+    public void DarkPaletteSeparatesPageInputCardAndHeaderSurfaces()
+    {
+        AvaloniaTestThread.Run(() =>
+        {
+            AppTheme.Set(ThemeMode.Dark);
+            var page = ((SolidColorBrush)UiKit.WindowBg).Color;
+            var input = ((SolidColorBrush)UiKit.SurfaceInput).Color;
+            var card = ((SolidColorBrush)UiKit.Surface).Color;
+            var header = ((SolidColorBrush)UiKit.SurfaceHeader).Color;
+
+            Color[] surfaces = [page, input, card, header];
+            Assert.Equal(surfaces.Length, surfaces.Distinct().Count());
+            Assert.True(Luminance(page) < Luminance(card) && Luminance(input) < Luminance(card));
+            Assert.True(Luminance(card) <= Luminance(header));
+        });
+    }
+
+    [Fact]
     public void TheChoiceIsSavedAndReadBack()
     {
         AvaloniaTestThread.Run(() => AppTheme.Set(ThemeMode.Light));

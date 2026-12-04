@@ -80,14 +80,16 @@ public sealed partial class MainWindow
 
     void AttachPlayerContextMenu(DataGrid targetGrid, Func<object?, PlayerRecord?> unwrap, Action? onAfter = null)
     {
+        bool suppressContextMenu = false;
         // Right-clicking a row outside the current selection selects that row alone; right-clicking inside preserves Shift/Ctrl selection.
         targetGrid.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
         {
             if (!e.GetCurrentPoint(targetGrid).Properties.IsRightButtonPressed) return;
-            if (e.Source is not Visual v) return;
-            if (v.FindAncestorOfType<DataGridColumnHeader>(includeSelf: true) is not null) return;
+            if (e.Source is not Visual v) { suppressContextMenu = true; return; }
+            if (v.FindAncestorOfType<DataGridColumnHeader>(includeSelf: true) is not null) { suppressContextMenu = true; return; }
             var row = v.FindAncestorOfType<DataGridRow>(includeSelf: true);
-            if (row is null || unwrap(row.DataContext) is not { } clicked) return;
+            if (row is null || unwrap(row.DataContext) is not { } clicked) { suppressContextMenu = true; return; }
+            suppressContextMenu = false;
             var current = SelectedPlayersFrom(targetGrid, unwrap);
             if (!current.Any(p => p.Address == clicked.Address))
                 targetGrid.SelectedItem = row.DataContext;
@@ -96,6 +98,13 @@ public sealed partial class MainWindow
         var menu = new ContextMenu();
         menu.Opening += (_, e) =>
         {
+            if (suppressContextMenu)
+            {
+                suppressContextMenu = false;
+                e.Cancel = true;
+                return;
+            }
+            suppressContextMenu = false;
             var targets = SelectedPlayersFrom(targetGrid, unwrap);
             if (targets.Count == 0) { e.Cancel = true; return; }
             BuildPlayerContextMenuItems(menu, targets, onAfter);
@@ -115,6 +124,41 @@ public sealed partial class MainWindow
         var open = new MenuItem { Header = Loc.S("Open Player"), IsEnabled = targets.Count == 1 };
         open.Click += (_, _) => { if (targets.Count >= 1) ShowDetailTab(targets[0]); };
         menu.Items.Add(open);
+
+        var targetIds = targets.Where(p => p.Id is > 0).Select(p => p.Id!.Value).Distinct().ToArray();
+        var shortlistMenu = new MenuItem { Header = Loc.T("Shortlist", "Danh sách"), IsEnabled = targetIds.Length > 0 };
+        if (targetIds.Length > 0)
+        {
+            foreach (var bucket in ShortlistStore.Shared.ListBuckets())
+            {
+                var captured = bucket;
+                var present = captured.Entries.Select(e => e.PlayerId).ToHashSet();
+                bool allIn = targetIds.All(present.Contains);
+                bool someIn = !allIn && targetIds.Any(present.Contains);
+                string prefix = allIn ? "✓ " : someIn ? "• " : "";
+                var bucketItem = new MenuItem { Header = $"{prefix}{Loc.S(captured.Name)} ({captured.Entries.Count})" };
+                bucketItem.Click += (_, _) =>
+                {
+                    bool remove = allIn;
+                    if (captured.Id == ShortlistStore.DefaultBucketId)
+                        FavoriteStore.SetMany(targetIds, !remove);
+                    else if (remove)
+                        ShortlistStore.Shared.RemovePlayers(captured.Id, targetIds);
+                    else
+                        ShortlistStore.Shared.ImportIds(captured.Id, targetIds);
+                    status.Text = remove
+                        ? Loc.T($"Removed {targetIds.Length} player(s) from {Loc.S(captured.Name)}.", $"Đã xóa {targetIds.Length} cầu thủ khỏi {Loc.S(captured.Name)}.")
+                        : Loc.T($"Added {targetIds.Length} player(s) to {Loc.S(captured.Name)}.", $"Đã thêm {targetIds.Length} cầu thủ vào {Loc.S(captured.Name)}.");
+                    onAfter?.Invoke();
+                };
+                shortlistMenu.Items.Add(bucketItem);
+            }
+            shortlistMenu.Items.Add(new Separator());
+            var manageShortlists = new MenuItem { Header = Loc.T("Manage Shortlists…", "Quản lý danh sách…") };
+            manageShortlists.Click += (_, _) => OpenShortlistMatrixWindow(targets);
+            shortlistMenu.Items.Add(manageShortlists);
+        }
+        menu.Items.Add(shortlistMenu);
 
         if (!connected) return;
         menu.Items.Add(new Separator());
@@ -290,15 +334,20 @@ public sealed partial class MainWindow
     async Task ApplyBulkDevelopmentSpeedAsync(IReadOnlyList<PlayerRecord> targets, double multiplier, Action? onAfter)
     {
         if (backend.State.Status != ConnectionStatus.Connected || !backend.Session.CanWrite) return;
-        var accel = backend.Session.AcceleratedDevelopment;
-        if (multiplier > 0) await Task.Run(() => accel.Install());
         string title = $"{Loc.S("Development Speed")} {(multiplier <= 0 ? Loc.S("Normal (1x)") : $"{multiplier.ToString("0.#", CultureInfo.InvariantCulture)}x")}";
-        var report = RunBulk(backend.Edits, targets, title, p =>
+        try
         {
-            accel.Set(p, multiplier);
-            return true;
-        }, RegisterPlayerLabels);
-        FinishBulkUi(title, targets, report, reloadGameData: false, onAfter);
+            var session = backend.Session;
+            var accel = session.AcceleratedDevelopment;
+            if (multiplier > 0) await Task.Run(() => accel.Install());
+            if (backend.SaveChanged || !ReferenceEquals(backend.Data?.Session, session)) return;
+            var report = RunBulk(backend.Edits, targets, title, p => accel.Set(p, multiplier), RegisterPlayerLabels);
+            FinishBulkUi(title, targets, report, reloadGameData: false, onAfter);
+        }
+        catch (Exception ex)
+        {
+            status.Text = Loc.F("Failed {0}: {1}", title, UserMessage.For(ex));
+        }
     }
 
     async Task PromptBulkDevelopmentSpeedAsync(IReadOnlyList<PlayerRecord> targets, Action? onAfter)

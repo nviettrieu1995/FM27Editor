@@ -48,7 +48,7 @@ public class ScoutQaUiTests
                 panel = (Control)typeof(MainWindow).GetMethod("SquadBuilderPanel", Private)!.Invoke(main, new object?[] { player })!;
                 host = new Window { Content = panel, Width = 1100, Height = 820 };
                 host.Show(); host.UpdateLayout();
-                var striker = panel.GetVisualDescendants().OfType<Canvas>().SelectMany(c => c.Children.OfType<Button>()).Single(b => b.Content is Grid host && host.Children[0] is StackPanel token && string.Join("\n", token.Children.OfType<TextBlock>().Select(x => x.Text)) == "ST\nAF (A)");
+                var striker = panel.GetVisualDescendants().OfType<Canvas>().SelectMany(c => c.Children.OfType<Button>()).Single(b => b.Content is Grid cellGrid && cellGrid.Children[0] is StackPanel token && string.Join("\n", token.Children.OfType<TextBlock>().Select(x => x.Text)) == "ST\nAF (A)");
                 Click(striker); host.UpdateLayout();
                 grid = panel.GetVisualDescendants().OfType<DataGrid>().Single();
             });
@@ -64,10 +64,10 @@ public class ScoutQaUiTests
                 Assert.NotNull(grid!.ItemsSource);
                 grid.SelectedIndex = 0;
                 Assert.Contains(panel!.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == player!.DisplayName && t.FontSize == 17 /* analysis header, not a table cell */);
-                var formation = panel.GetVisualDescendants().OfType<ComboBox>().First(c => c.ItemsSource is string[] entries && entries.Contains("4-4-2"));
+                var formation = panel!.GetVisualDescendants().OfType<ComboBox>().First(c => c.ItemsSource is string[] entries && entries.Contains("4-4-2"));
                 formation.SelectedItem = "4-4-2";
-                Assert.DoesNotContain(panel.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == player!.DisplayName && t.FontSize == 17 /* analysis header, not a table cell */);
-                Assert.False(Button(panel, "Stop search").IsEnabled);
+                Assert.DoesNotContain(panel!.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == player!.DisplayName && t.FontSize == 17 /* analysis header, not a table cell */);
+                Assert.False(Button(panel!, "Stop search").IsEnabled);
             });
         }
         finally { AvaloniaTestThread.Run(() => { host?.Close(); main?.Close(); }); }

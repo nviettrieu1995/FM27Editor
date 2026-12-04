@@ -354,5 +354,38 @@ public static partial class Loc
         m["Couldn't access game data. Check that a save is loaded and retry."] = "Không thể truy cập dữ liệu game. Hãy kiểm tra file save đã mở chưa rồi thử lại.";
         m["Value is outside the allowed range"] = "Giá trị nằm ngoài phạm vi cho phép";
         m["Windows error {0}: {1}"] = "Lỗi Windows {0}: {1}";
+
+        // Shinryo v43: shell, shortcuts, closing prompt, pickers & sidebar headers
+        m["Replay Onboarding Tour"] = "Xem lại hướng dẫn";
+        m["Close window?"] = "Đóng cửa sổ?";
+        m["You have unsaved changes. Close anyway?"] = "Bạn có thay đổi chưa lưu. Vẫn đóng chứ?";
+        m["Close anyway"] = "Vẫn đóng";
+        m["Quick Actions / Command Palette"] = "Thao tác nhanh / Bảng lệnh";
+        m["Reload"] = "Tải lại";
+        m["Shortcuts"] = "Phím tắt";
+        m["Move Up"] = "Chuyển lên";
+        m["Move Down"] = "Chuyển xuống";
+        m["Move to Top"] = "Đưa lên đầu";
+        m["Move to Bottom"] = "Đưa xuống cuối";
+        m["All shortlists"] = "Mọi danh sách";
+        m["Multiple conditions"] = "Nhiều điều kiện";
+        m["Advanced filter…"] = "Lọc nâng cao…";
+        m["Clear search and all filters"] = "Xóa ô tìm kiếm và mọi bộ lọc";
+        m["Recipe"] = "Công thức";
+        m["Saved recipe"] = "Đã lưu công thức";
+        m["Freezer"] = "Đóng băng";
+        m["Shortcuts & Query Syntax (Ctrl+/)"] = "Phím tắt & Cú pháp tìm kiếm (Ctrl+/)";
+        m["Keyboard Shortcuts & Query Syntax"] = "Phím tắt & Cú pháp tìm kiếm";
+        m["Copy failed: {0}"] = "Sao chép thất bại: {0}";
+        m["No game date"] = "Không có ngày trong game";
+        m["PLAYERS"] = "CẦU THỦ";
+        m["STAFF"] = "NHÂN SỰ";
+        m["CLUBS"] = "CÂU LẠC BỘ";
+        m["COMPETITIONS"] = "GIẢI ĐẤU";
+        m["NATIONS"] = "QUỐC GIA";
+        m["STADIUMS"] = "SÂN VẬN ĐỘNG";
+        m["CITIES"] = "THÀNH PHỐ";
+        m["REFEREES"] = "TRỌNG TÀI";
+        m["AWARDS"] = "GIẢI THƯỞNG";
     }
 }

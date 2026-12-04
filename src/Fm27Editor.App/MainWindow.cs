@@ -8,6 +8,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -60,7 +61,7 @@ public sealed partial class MainWindow : Window
     };
 
     readonly TextBox search = new() { Watermark = Loc.T("Name, ID, club, nationality… · try: st u21 ca>140 arsenal", "Tên, ID, CLB, quốc tịch… · thử gõ: st u21 ca>140 arsenal") };
-    readonly ComboBox sortCombo = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    readonly ComboBox sortCombo = new() { HorizontalAlignment = HorizontalAlignment.Stretch, MaxDropDownHeight = 320 };
     readonly Button sortDirButton = new() { Content = "↓", Width = 28, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center };
     readonly Button resetFiltersButton = new() { Content = Loc.S("Reset") };
     readonly Button exportCsvButton = new() { Content = "CSV", IsEnabled = false };
@@ -96,7 +97,7 @@ public sealed partial class MainWindow : Window
     ulong activePreferredMoves;
     int activePosMinRating = 15;
     int? activeMinAge, activeMaxAge, activeMinCa, activeMaxCa, activeMinPa, activeMaxPa;
-    string? activeDivision, activeClub, activeNationality;
+    string? activeDivision, activeClub, activeNationality, activeShortlistId;
     string? activeRoleCode;
     double? activeMinRoleScore;
     ulong? activeTeamClubAddress;
@@ -125,6 +126,35 @@ public sealed partial class MainWindow : Window
         Background = Brush("#11131C"),
         BorderThickness = new Thickness(0),
     };
+    bool allowCloseWithUnsaved;
+    internal bool ConfirmCloseWhenDirty { get; set; } = Environment.GetEnvironmentVariable("FM27_EDITOR_HEADLESS_TESTS") != "1";
+    internal bool HasAnyDirtyTab() => playerTabs.Any(t => t.Dirty) || kindTabs.Any(t => t.Dirty);
+
+    async void OnMainWindowClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (allowCloseWithUnsaved || !ConfirmCloseWhenDirty || !HasAnyDirtyTab()) return;
+        e.Cancel = true;
+        try
+        {
+            bool canSave = IsActiveTabDirty();
+            int choice = await UnsavedDialog.Ask(this, canSave);
+            if (choice == 2) return;
+            if (choice == 0)
+            {
+                if (!canSave) return;
+                SaveCurrentEntity();
+                if (HasAnyDirtyTab())
+                {
+                    status.Text = Loc.T("Other tabs still have unsaved changes.", "Các tab khác vẫn còn thay đổi chưa lưu.");
+                    return;
+                }
+            }
+            allowCloseWithUnsaved = true;
+            Close();
+        }
+        catch (Exception ex) { status.Text = UserMessage.For(ex); }
+    }
+
     /// <summary>The toolbar's retirement and future-transfer lists, each opened as its own tab (as FMRTE does).</summary>
     void ShowRetirementsTab()
     {
@@ -134,6 +164,68 @@ public sealed partial class MainWindow : Window
     void ShowFutureTransfersTab()
     {
         ShowListTab(2);
+    }
+
+    void AddYouthIntakeRadarTool(Control topBar)
+    {
+        if (topBar is not Border { Child: Grid topGrid }) return;
+        if (topGrid.Children.FirstOrDefault() is not StackPanel left) return;
+        var toolsButton = left.Children.OfType<Button>().FirstOrDefault(b => b.Flyout is Flyout);
+        if (toolsButton?.Flyout is not Flyout { Content: StackPanel toolList } flyout) return;
+
+        var icon = new Viewbox
+        {
+            Width = 16,
+            Height = 16,
+            Child = new Canvas
+            {
+                Width = 24,
+                Height = 24,
+                Children =
+                {
+                    new Avalonia.Controls.Shapes.Path
+                    {
+                        Data = Geometry.Parse("M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4M12,6A6,6 0 0,0 6,12A6,6 0 0,0 12,18A6,6 0 0,0 18,12L16.5,12A4.5,4.5 0 0,1 12,16.5A4.5,4.5 0 0,1 7.5,12A4.5,4.5 0 0,1 12,7.5V9.5L15.5,6.75L12,4V6M12,10.5A1.5,1.5 0 0,0 10.5,12A1.5,1.5 0 0,0 12,13.5A1.5,1.5 0 0,0 13.5,12A1.5,1.5 0 0,0 12,10.5Z"),
+                        Fill = Brush("#DCE2EE"),
+                        Stretch = Stretch.None,
+                    },
+                },
+            },
+        };
+        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
+        Loc.Bind(label, () => label.Text = Loc.T("Youth Intake Radar", "Radar lứa trẻ & Regen"));
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { icon, label },
+        };
+        var radarButton = new Button
+        {
+            Content = row,
+            Width = 290,
+            Height = 34,
+            MinHeight = 34,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(10, 5),
+            Background = Brush("#181C29"),
+            BorderBrush = Brush("#272D42"),
+            BorderThickness = new Thickness(1),
+            Foreground = Brush("#DCE2EE"),
+        };
+        Loc.Bind(radarButton, () =>
+        {
+            string tip = Loc.T("Youth Intake Radar", "Radar lứa trẻ & Regen");
+            ToolTip.SetTip(radarButton, tip);
+            Avalonia.Automation.AutomationProperties.SetName(radarButton, tip);
+        });
+        radarButton.Click += (_, _) =>
+        {
+            flyout.Hide();
+            OpenYouthIntakeRadarWindow();
+        };
+        toolList.Children.Add(radarButton);
     }
 
     StackPanel editor = new() { Spacing = 12, Margin = new Thickness(18, 14) };
@@ -183,6 +275,12 @@ public sealed partial class MainWindow : Window
                 CloseActiveTab();
                 e.Handled = true;
             }
+            else if (e.Key == Key.F && Shortcuts.Holds(e.KeyModifiers) && !searchOverlay.IsVisible && activeEntityButton is null && activeModule == "Players")
+            {
+                search.Focus();
+                search.SelectAll();
+                e.Handled = true;
+            }
         };
         status.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty && e.NewValue is string t && t.Length > 0) FlightRecorder.Current?.Log("status", t); };
         Opened += (_, _) => _ = NotifyIfUpdateAsync();
@@ -195,6 +293,7 @@ public sealed partial class MainWindow : Window
         var root = new DockPanel();
 
         var topBar = BuildTopBar();
+        AddYouthIntakeRadarTool(topBar);
         DockPanel.SetDock(topBar, Dock.Top); root.Children.Add(topBar);
 
         var statusRight = new StackPanel
@@ -233,7 +332,19 @@ public sealed partial class MainWindow : Window
         var entityRow = BuildEntityRow();
         DockPanel.SetDock(entityRow, Dock.Top); root.Children.Add(entityRow);
 
-        var filterArea = new StackPanel { Children = { new Border { Padding = new Thickness(14, 10, 14, 0), Child = ScreenLayout.Heading("Players") }, BuildFilterPanel() } };
+        var playersToolbar = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = UiTokens.SpaceSm,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 2, 0, 8),
+            Children = { exportCsvButton, exportJsonButton },
+        };
+        var playersHeader = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(playersToolbar, Dock.Right);
+        playersHeader.Children.Add(playersToolbar);
+        playersHeader.Children.Add(ScreenLayout.Heading("Players"));
+        var filterArea = new StackPanel { Children = { new Border { Padding = new Thickness(14, 10, 14, 0), Child = playersHeader }, BuildFilterPanel() } };
         var allPlayersDock = new DockPanel { Background = UiKit.WindowBg };
         DockPanel.SetDock(filterArea, Dock.Top);
         allPlayersDock.Children.Add(filterArea);
@@ -258,11 +369,15 @@ public sealed partial class MainWindow : Window
         modules.DisplayMemberBinding = new Binding("Title");
         modules.SelectionChanged += async (_, _) =>
         {
-            if (modules.SelectedItem is not IEditorModule chosen) return;
-            module = chosen;
-            ConfigureColumns();
-            if (!busy) status.Text = "";
-            if (!busy && backend.State.Status == ConnectionStatus.Connected && rows.Count == 0 && backend.Data is null) await LoadAsync();
+            try
+            {
+                if (modules.SelectedItem is not IEditorModule chosen) return;
+                module = chosen;
+                ConfigureColumns();
+                if (!busy) status.Text = "";
+                if (!busy && backend.State.Status == ConnectionStatus.Connected && rows.Count == 0 && backend.Data is null) await LoadAsync();
+            }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
         grid.SelectionChanged += (_, _) =>
         {
@@ -272,18 +387,36 @@ public sealed partial class MainWindow : Window
         {
             if (UiKit.OnRow(e) && grid.SelectedItem is PlayerRecord picked) ShowDetailTab(picked);
         };
-        grid.KeyDown += (_, e) =>
+        grid.AddHandler(InputElement.KeyDownEvent, (_, e) =>
         {
-            if (e.Key == Key.Enter && grid.SelectedItem is PlayerRecord picked)
+            if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && grid.SelectedItem is PlayerRecord picked)
             {
                 ShowDetailTab(picked);
                 e.Handled = true;
             }
-        };
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AttachPlayerContextMenu(grid, item => item as PlayerRecord);
+        if (grid.ContextMenu is { } playerGridMenu)
+        {
+            playerGridMenu.Opening += (_, e) =>
+            {
+                if (e.Cancel) return;
+                var targets = SelectedPlayersFrom(grid, item => item as PlayerRecord);
+                if (targets.Count == 0) return;
+                var compareItem = new MenuItem
+                {
+                    Header = Loc.T("Compare in Shortlist Matrix", "So sánh trong Ma trận"),
+                    IsEnabled = targets.Count >= ShortlistMatrix.MinPlayers,
+                };
+                compareItem.Click += (_, _) => OpenShortlistMatrixWindow(targets);
+                int insertAt = Math.Min(2, playerGridMenu.Items.Count);
+                playerGridMenu.Items.Insert(insertAt, compareItem);
+            };
+        }
         ToolGrid.EnableRangeSelect(grid);
         Opened += (_, _) => { modules.SelectedIndex = 0; timer.Start(); };
         LanguageSetting.Changed += OnLanguageChanged;
+        Closing += OnMainWindowClosing;
         Closed += (_, _) =>
         {
             LanguageSetting.Changed -= OnLanguageChanged;
@@ -292,7 +425,9 @@ public sealed partial class MainWindow : Window
             timer.Stop();
             saveWatcher.Stop();
             ClearEntityTabDrag();
+            CancelQuickRangeDebounce();
             CloseUnified();
+            shortlistMatrixWindow?.Close();
             lastUnifiedResults.Clear();
             HideLoading();
             latestPlayerSearch.Cancel();
@@ -325,12 +460,53 @@ public sealed partial class MainWindow : Window
 
     void OnSectionEdited(string entity, bool dirty)
     {
-        if (dirty && SectionHost.OwnedBy(entity, this)) SetActiveTabDirty(true);
+        if (!SectionHost.OwnedBy(entity, this)) return;
+        if (dirty)
+        {
+            SetActiveTabDirty(true);
+            return;
+        }
+        if (!HasPendingEntityDirty(entity)) SetActiveTabDirty(false);
     }
+
+    bool HasPendingEntityDirty(string entity)
+    {
+        if (entity == "player")
+        {
+            var playerTab = playerTabs.FirstOrDefault(t => ReferenceEquals(t.Button, activeEntityButton));
+            var player = playerTab?.Player ?? selected;
+            if (player is not null)
+            {
+                if (drafts.TryGetValue(player.Address, out var draft) && draft.Count > 0) return true;
+                if (playerScalarDrafts.TryGetValue(player.Address, out var scalars) && scalars.Count > 0) return true;
+                if (player.Id is { } noteId && noteDrafts.ContainsKey(noteId)) return true;
+                if (contractDrafts.Any(c => c.Value.Player.Address == player.Address && c.Value.Changes.Count > 0)) return true;
+                if (playerPageSections.TryGetValue(player.Address, out var pageSections) && pageSections.Count > 0) return true;
+            }
+            if ((playerTab?.InformationDirty ?? informationDirty)?.Invoke() == true) return true;
+            var playerSave = playerTab?.Save ?? saveButton;
+            var playerRoot = playerTab?.Root ?? bodyHost.Content as Control;
+            if (playerRoot is not null && HasPendingSectionSaveButton(playerRoot, playerSave)) return true;
+            return false;
+        }
+
+        if (bodyHost.Content is Control shownBody)
+        {
+            var screen = screens.FirstOrDefault(s => s.OwnsBody(shownBody));
+            var primarySave = screen?.SaveButton;
+            if (primarySave is { IsEnabled: true }) return true;
+            if (HasPendingSectionSaveButton(shownBody, primarySave)) return true;
+        }
+        return false;
+    }
+
+    static bool HasPendingSectionSaveButton(Control root, Button? primarySave) =>
+        root.GetLogicalDescendants().OfType<Button>()
+            .Any(b => !ReferenceEquals(b, primarySave) && !b.IsVisible && b.IsEnabled && SectionHost.IsSaveButton(b));
 
     void InitializeFilterControls()
     {
-        Loc.BindWatermark(search, Loc.T("Name, ID, club, nationality… · try: st u21 ca>140 arsenal", "Tên, ID, CLB, quốc tịch… · thử gõ: st u21 ca>140 arsenal"));
+        Loc.Bind(search, () => search.Watermark = Loc.T("Name, ID, club, nationality… · try: st u21 ca>140 arsenal", "Tên, ID, CLB, quốc tịch… · thử gõ: st u21 ca>140 arsenal"));
         Loc.BindContent(resetFiltersButton, "Reset");
         Loc.BindContent(clearAttrButton, "Clear");
 
@@ -368,6 +544,24 @@ public sealed partial class MainWindow : Window
         nationFilter.SelectedIndex = 0;
 
         search.TextChanged += (_, _) => { if (!suppressFilterEvents) Filter(); };
+        search.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (!string.IsNullOrEmpty(search.Text)) search.Text = "";
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Down)
+            {
+                if (grid.SelectedItem is null && grid.ItemsSource is System.Collections.IEnumerable items)
+                {
+                    var first = items.Cast<object>().FirstOrDefault();
+                    if (first is not null) grid.SelectedItem = first;
+                }
+                grid.Focus();
+                e.Handled = true;
+            }
+        };
         sortCombo.SelectionChanged += (_, _) =>
         {
             if (suppressFilterEvents) return;
@@ -384,6 +578,8 @@ public sealed partial class MainWindow : Window
             sortDirButton.Content = sortDescending ? "↓" : "↑";
             Filter();
         };
+        exportCsvButton.Click += (_, _) => _ = ExportPlayersAsync(json: false);
+        exportJsonButton.Click += (_, _) => _ = ExportPlayersAsync(json: true);
         divisionFilter.SelectionChanged += (_, _) =>
         {
             if (suppressFilterEvents) return;
@@ -403,6 +599,7 @@ public sealed partial class MainWindow : Window
             if (suppressFilterEvents) return;
             if (quickPresetCombo.SelectedItem is FilterPreset preset)
             {
+                ClearDialogFilters();
                 activePresetName = preset.Name;
                 activeDivision = preset.Division;
                 activeClub = preset.Club;
@@ -472,6 +669,7 @@ public sealed partial class MainWindow : Window
         activeDivision = null;
         activeClub = null;
         activeNationality = null;
+        activeShortlistId = null;
         activeMinAge = activeMaxAge = activeMinCa = activeMaxCa = activeMinPa = activeMaxPa = null;
         activeRoleCode = null;
         activeMinRoleScore = null;
@@ -641,19 +839,25 @@ public sealed partial class MainWindow : Window
     {
         var stack = new StackPanel { Spacing = 8 };
 
-        // Row 1: Search + Preset
+        // Row 1: Search + Gender + Preset + Sort
         Loc.BindToolTip(genderFilter, "Gender filter");
+        Loc.Bind(sortCombo, () => ToolTip.SetTip(sortCombo, Loc.T("Sort order", "Thứ tự sắp xếp")));
+        Loc.Bind(sortDirButton, () => ToolTip.SetTip(sortDirButton, Loc.T("Toggle sort direction", "Đảo chiều sắp xếp")));
+        Loc.Bind(exportCsvButton, () => ToolTip.SetTip(exportCsvButton, Loc.T("Export filtered players as CSV", "Xuất danh sách cầu thủ đang lọc ra CSV")));
+        Loc.Bind(exportJsonButton, () => ToolTip.SetTip(exportJsonButton, Loc.T("Export filtered players as JSON", "Xuất danh sách cầu thủ đang lọc ra JSON")));
         var row1 = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,104,180,Auto,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("*,104,170,156,Auto,Auto,Auto"),
             ColumnSpacing = 8,
         };
         var quickRow = BuildQuickFilterRow(out var advanced, out var reset);
         Grid.SetColumn(search, 0); row1.Children.Add(search);
         Grid.SetColumn(genderFilter, 1); row1.Children.Add(genderFilter);
         Grid.SetColumn(quickPresetCombo, 2); row1.Children.Add(quickPresetCombo);
-        Grid.SetColumn(advanced, 3); row1.Children.Add(advanced);
-        Grid.SetColumn(reset, 4); row1.Children.Add(reset);
+        Grid.SetColumn(sortCombo, 3); row1.Children.Add(sortCombo);
+        Grid.SetColumn(sortDirButton, 4); row1.Children.Add(sortDirButton);
+        Grid.SetColumn(advanced, 5); row1.Children.Add(advanced);
+        Grid.SetColumn(reset, 6); row1.Children.Add(reset);
         stack.Children.Add(row1);
         stack.Children.Add(quickRow);
 
@@ -780,6 +984,11 @@ public sealed partial class MainWindow : Window
                 _ => "Role"
             };
             AddChip(roleLabel, () => { activeRoleCode = null; activeMinRoleScore = null; });
+        }
+        if (activeShortlistId is not null)
+        {
+            var bucketName = ShortlistStore.Shared.GetBucket(activeShortlistId)?.Name ?? activeShortlistId;
+            AddChip($"{Loc.T("Shortlist", "Danh sách")}: {Loc.S(bucketName)}", () => activeShortlistId = null);
         }
         if (activePreferredMoves != 0) AddChip(Loc.S("Preferred Moves"), () => activePreferredMoves = 0);
 
@@ -989,7 +1198,7 @@ public sealed partial class MainWindow : Window
 
             if (backend.GameDate is { } gd)
             {
-                gameDateText.Text = gd.ToString("dd MMM yyyy", Inv);
+                gameDateText.Text = DateSetting.Format(gd);
                 gameDateBadge.IsVisible = true;
             }
             else
@@ -1117,6 +1326,10 @@ public sealed partial class MainWindow : Window
         Club = activeClub,
         Nationality = activeNationality,
         Division = activeDivision,
+        ShortlistId = activeShortlistId,
+        ShortlistPlayerIds = activeShortlistId is null
+            ? null
+            : (ShortlistStore.Shared.GetBucket(activeShortlistId)?.Entries.Select(e => e.PlayerId).ToHashSet() ?? []),
         TeamClubAddress = activeTeamClubAddress,
         TeamClubName = activeTeamClubName,
         ContractStatus = activeContractStatus,
@@ -1169,6 +1382,7 @@ public sealed partial class MainWindow : Window
 
     bool HasExtraPlayerFilters() =>
         !string.IsNullOrWhiteSpace(search.Text) || activeDivision is not null || activeClub is not null || activeNationality is not null ||
+        activeShortlistId is not null ||
         activeTeamClubAddress is not null || activeContractStatus is not null || activeContractType is not null || activePlayingTime is not null ||
         activeClauses.Count > 0 ||
         activeMinAge is not null || activeMaxAge is not null || activeMinCa is not null || activeMaxCa is not null ||
@@ -1328,6 +1542,7 @@ public sealed partial class MainWindow : Window
         {
             playerTab.InformationDirty = null;
             playerTab.SaveInformation = null;
+            playerTab.RenderedLanguage = Fm27Editor.Core.Settings.LanguageSetting.Current;
         }
         if (!drafts.TryGetValue(player.Address, out var draft)) drafts[player.Address] = draft = new PlayerDraft(player);
 
@@ -2103,13 +2318,17 @@ public sealed partial class MainWindow : Window
         RefreshQuickPresetCombo();
         PopulateFilterDropdowns();
         ConfigureColumns();
+        RefreshQuickFilterLocalization();
         RenderAttrChips();
         if (backend.State.Status != ConnectionStatus.Connected && !string.IsNullOrEmpty(backend.State.Message))
             connection.Text = Loc.S(backend.State.Message);
         _ = FilterInternal(reportStatus: rows.Count > 0);
         RefreshRetiringLocalization();
-        if (futureSearch is not null) futureSearch.Watermark = Loc.S("Search future transfers…");
-        ApplyFutureFilter();
+        RefreshFutureLocalization();
+        squadBuilderModule.Content = null;
+        tacticsRatingModule.Content = null;
+        if (activeEntityButton is null && activeModule == "Squad Builder") EnsureSquadBuilderModule();
+        else if (activeEntityButton is null && activeModule == "Tactics Rating") EnsureTacticsRatingModule();
         foreach (var screen in screens)
             screen.RefreshLanguage();
         if (selected is not null)

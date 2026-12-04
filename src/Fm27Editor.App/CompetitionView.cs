@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Fm27Editor.Core.Competitions;
 using Fm27Editor.Core.Game;
 using Fm27Editor.Core.Memory;
+using Fm27Editor.Core.Players;
 
 namespace Fm27Editor.App;
 
@@ -137,6 +138,7 @@ internal sealed class CompetitionScreen(IScreenHost host)
     }
 
     string sectionKey = "Overview";
+    int standingsSubTabIndex;
     bool fallbackUsed;
     Fm27Editor.Core.Players.PlayerRecord[] cachedPlayers = [];
     readonly List<string> steps = [];
@@ -258,7 +260,7 @@ internal sealed class CompetitionScreen(IScreenHost host)
         var reputation = Field(draft.Reputation ?? c.Reputation.ToString(Inv), 76, true);
         var subsOptions = SubstitutionOptions(c.SubstitutionRules);
         byte currentSubs = byte.TryParse(draft.SubstitutionRules, out byte drafted) ? drafted : c.SubstitutionRules;
-        var subs = new ComboBox { Width = 196, ItemsSource = subsOptions, SelectedItem = subsOptions.First(o => o.Value == currentSubs) };
+        var subs = new ComboBox { Width = 196, ItemsSource = subsOptions, SelectedItem = subsOptions.FirstOrDefault(o => o.Value == currentSubs) ?? subsOptions.FirstOrDefault() };
 
         var colourFields = new List<(CompetitionColour Slot, uint Current, Border Swatch, TextBox Box)>();
         foreach (var (current, slot) in new (uint, CompetitionColour)[]
@@ -344,7 +346,7 @@ internal sealed class CompetitionScreen(IScreenHost host)
         }
         var varOptions = new List<SubstitutionOption> { new(1, Loc.S("Referee Review")), new(2, Loc.S("Remote Review")), new(3, Loc.S("Referee And/Or Remote Review")), new(4, Loc.S("Unknown VAR Type")), new(5, Loc.S("No VAR")) };
         if (varSettings is not null && varOptions.All(o => o.Value != varSettings.Type)) varOptions.Insert(0, new(varSettings.Type, Loc.F("Value 0x{0:X2}", varSettings.Type)));
-        var varType = varSettings is null ? null : new ComboBox { Width = 198, ItemsSource = varOptions, SelectedItem = varOptions.First(o => o.Value == (draft.VarType ?? varSettings.Type)) };
+        var varType = varSettings is null ? null : new ComboBox { Width = 198, ItemsSource = varOptions, SelectedItem = varOptions.FirstOrDefault(o => o.Value == (draft.VarType ?? varSettings.Type)) ?? varOptions.FirstOrDefault() };
         var varTvOnly = varSettings is null ? null : new CheckBox { IsChecked = draft.VarTvOnly ?? (varSettings.TvOnly != 0) };
         var varEnabled = varSettings is null ? null : new CheckBox { IsChecked = draft.VarEnabled ?? (varSettings.Enabled != 0) };
         var varFromDate = varSettings is null ? null : DateEntry(draft.VarFromDate ?? Date(varSettings.FromDate), 130);
@@ -370,8 +372,10 @@ internal sealed class CompetitionScreen(IScreenHost host)
                 prize is null ? null : Diff(prizeWin!.Text, prize.PerWin.ToString(Inv)),
                 prize is null ? null : Diff(prizeDraw!.Text, prize.PerDraw.ToString(Inv)),
                 prize is null ? null : Diff(prizeDefeat!.Text, prize.PerDefeat.ToString(Inv)),
-                positionFields.Select((box, index) => (Position: index + 1, Text: Diff(box.Text, classification!.Amounts[index].ToString(Inv))))
-                    .Where(item => item.Text is not null).ToDictionary(item => item.Position, item => item.Text!),
+                classification is null
+                    ? new Dictionary<int, string>()
+                    : positionFields.Select((box, index) => (Position: index + 1, Text: Diff(box.Text, classification.Amounts[index].ToString(Inv))))
+                        .Where(item => item.Text is not null).ToDictionary(item => item.Position, item => item.Text!),
                 standingFields.Select(item => (Key: (item.Row.ClubId, item.Kind), Text: Diff(item.Box.Text, CompetitionStandingsAccess.Value(item.Row, item.Kind).ToString(Inv))))
                     .Where(item => item.Text is not null).ToDictionary(item => item.Key, item => item.Text!),
                 varSettings is not null && varType!.SelectedItem is SubstitutionOption varOption && varOption.Value != varSettings.Type ? varOption.Value : null,
@@ -380,7 +384,9 @@ internal sealed class CompetitionScreen(IScreenHost host)
                 varSettings is null ? null : Diff(varFromDate!.Text, Date(varSettings.FromDate)),
                 commonRuleFields.Where(item => item.Snapshot is not null).Select(item => (item.Code, Text: Diff(item.Box.Text, item.Snapshot!.MaximumSquadSize.ToString(Inv))))
                     .Where(item => item.Text is not null).ToDictionary(item => item.Code, item => item.Text!),
-                classification is not null && classificationEnabled!.IsChecked != (classification.Amounts.Count > 0) ? classificationEnabled.IsChecked : null);
+                classification is not null && classificationEnabled!.IsChecked != (classification.Amounts.Count > 0) ? classificationEnabled.IsChecked : null,
+                state.Draft.UsesExtraOfficials,
+                state.Draft.SeatedStadiumsOnly);
             changed();
         }
         reputation.TextChanged += (_, _) => Restage();
@@ -389,6 +395,20 @@ internal sealed class CompetitionScreen(IScreenHost host)
             box.TextChanged += (_, _) => { swatch.Background = new SolidColorBrush(Color.FromUInt32(ParseColour(box.Text) ?? current)); Restage(); };
         start.TextChanged += (_, _) => Restage();
         end.TextChanged += (_, _) => Restage();
+        static void BindCurrencyTip(TextBox? box)
+        {
+            if (box is null) return;
+            void Update() => ToolTip.SetTip(box, long.TryParse(box.Text?.Trim(), NumberStyles.Integer, Inv, out long amount) && amount >= 0
+                ? Fm27Editor.Core.Settings.CurrencySetting.Format(amount)
+                : null);
+            Update();
+            box.TextChanged += (_, _) => Update();
+        }
+        BindCurrencyTip(prizeWin);
+        BindCurrencyTip(prizeDraw);
+        BindCurrencyTip(prizeDefeat);
+        foreach (var box in positionFields) BindCurrencyTip(box);
+
         if (prizeWin is not null) prizeWin.TextChanged += (_, _) => Restage();
         if (prizeDraw is not null) prizeDraw.TextChanged += (_, _) => Restage();
         if (prizeDefeat is not null) prizeDefeat.TextChanged += (_, _) => Restage();
@@ -547,8 +567,26 @@ internal sealed class CompetitionScreen(IScreenHost host)
             sections.Add(new("Other Rules", "Other Rules", otherCard));
         }
 
-        // Standings
-        if (standingFields.Length > 0) sections.Add(new("Standings", "Standings", UiKit.Card("League Table", StandingsTable(standings!, standingFields, standingColumns))));
+        // Standings & Wage Efficiency
+        {
+            Control leagueView = standingFields.Length > 0 && standings is { Count: > 0 }
+                ? UiKit.Card("League Table", StandingsTable(standings, standingFields, standingColumns))
+                : ScreenLayout.Empty(
+                    Loc.T("No standings", "Chưa có bảng xếp hạng"),
+                    Loc.T("No league standings rows were found for this competition.", "Không tìm thấy dữ liệu bảng xếp hạng cho giải đấu này."));
+            var efficiencyView = (Host as MainWindow ?? Host.Window as MainWindow)?.BuildCompetitionEfficiencyView(c, standings)
+                ?? ScreenLayout.Empty(
+                    Loc.T("Wage & Squad Efficiency", "Hiệu suất lương & đội hình"),
+                    Loc.T("Open within the main window to inspect league wage efficiency.", "Mở trong cửa sổ chính để xem hiệu suất quỹ lương giải đấu."));
+            var standingsTabs = UiKit.OptionTabs(
+            [
+                (Loc.T("Standings", "Bảng xếp hạng"), leagueView),
+                (Loc.T("Wage & Squad Efficiency", "Hiệu suất lương & đội hình"), efficiencyView),
+            ],
+            selectedIndex: standingsSubTabIndex,
+            onSelected: idx => standingsSubTabIndex = idx);
+            sections.Add(new("Standings", "Standings", standingsTabs));
+        }
 
         string chosen = sections.Any(s => s.Key == sectionKey) ? sectionKey : sections[0].Key;
         sectionKey = chosen;
@@ -559,7 +597,7 @@ internal sealed class CompetitionScreen(IScreenHost host)
 
     Control StandingsTable(IReadOnlyList<CompetitionStanding> standings, (CompetitionStanding Row, CompetitionStandingField Kind, TextBox Box)[] fields, CompetitionStandingField[] columns)
     {
-        var names = Host.Clubs().ToDictionary(club => club.Address);
+        var names = Host.Clubs().GroupBy(club => club.Address).ToDictionary(g => g.Key, g => g.First());
         var table = new StackPanel { Spacing = 0 };
         var headerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("34,*,50,46,46,46,48,48,54"), ColumnSpacing = 4 };
         string[] headers = ["Pos", "Team", "GP", "W", "D", "L", "GS", "GA", "Pts"];
@@ -583,10 +621,25 @@ internal sealed class CompetitionScreen(IScreenHost host)
             rowGrid.Children.Add(position);
 
             ulong clubAddress = row.Club;
-            var name = Label(names.GetValueOrDefault(clubAddress)?.DisplayName ?? row.ClubId.ToString(Inv), "#F1F5F9");
-            name.FontWeight = FontWeight.Medium;
-            name.Cursor = new Cursor(StandardCursorType.Hand);
-            name.PointerPressed += async (_, e) => { if (e.ClickCount >= 2 && clubAddress != 0) await Host.OpenClubAsync(clubAddress); };
+            string clubName = names.GetValueOrDefault(clubAddress)?.DisplayName ?? row.ClubId.ToString(Inv);
+            Control name;
+            if (clubAddress != 0)
+            {
+                var link = UiKit.MetaLinkButton(clubName);
+                link.HorizontalAlignment = HorizontalAlignment.Left;
+                link.Click += async (_, _) =>
+                {
+                    try { await Host.OpenClubAsync(clubAddress); }
+                    catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
+                };
+                name = link;
+            }
+            else
+            {
+                var text = Label(clubName, "#F1F5F9");
+                text.FontWeight = FontWeight.Medium;
+                name = text;
+            }
             Grid.SetColumn(name, 1);
             rowGrid.Children.Add(name);
 
@@ -755,7 +808,9 @@ internal sealed class CompetitionScreen(IScreenHost host)
                 var snapshot = state.Standings ?? throw new InvalidOperationException("Standings snapshot is unavailable");
                 foreach (var (key, value) in standingEdits)
                 {
-                    session.CompetitionStandings.Set(c, snapshot.Single(item => item.ClubId == key.ClubId), key.Field, value);
+                    var standingRow = snapshot.FirstOrDefault(item => item.ClubId == key.ClubId)
+                        ?? throw new StaleObjectException("Standings row changed while saving");
+                    session.CompetitionStandings.Set(c, standingRow, key.Field, value);
                     steps.Add($"club {key.ClubId} {key.Field}: {value}");
                 }
             }

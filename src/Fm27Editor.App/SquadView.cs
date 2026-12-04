@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -13,6 +14,7 @@ using Fm27Editor.Core.Clubs;
 using Fm27Editor.Core.Game;
 using Fm27Editor.Core.History;
 using Fm27Editor.Core.Players;
+using Fm27Editor.Core.Settings;
 using Fm27Editor.Core.Staff;
 
 namespace Fm27Editor.App;
@@ -257,8 +259,15 @@ public sealed partial class MainWindow
 
         if (!isNation)
         {
-            squadGrid.Columns.Add(ToolGrid.Number<SquadPlayerRow>("Price", r => r.DisplayAskingPrice, 86, "Asking Price (£)",
-                row => string.IsNullOrEmpty(row.DisplayAskingPrice) ? null : $"£{row.DisplayAskingPrice}"));
+            var priceColumn = ToolGrid.Number<SquadPlayerRow>(
+                "Price",
+                r => r.AskingPrice is { } p and >= 0 ? CurrencySetting.Format(p) : "",
+                86,
+                "Asking Price",
+                row => row.AskingPrice is { } p and >= 0 ? CurrencySetting.Format(p) : null);
+            if (priceColumn.Header is Control header)
+                Loc.Bind(header, () => ToolTip.SetTip(header, $"{Loc.S("Asking Price")} ({CurrencySetting.Current.Symbol})"));
+            squadGrid.Columns.Add(priceColumn);
         }
 
         squadGrid.DoubleTapped += (_, e) =>
@@ -266,14 +275,14 @@ public sealed partial class MainWindow
             if (UiKit.OnRow(e) && squadGrid.SelectedItem is SquadPlayerRow r)
                 OpenPlayerFromSquad(r.Player);
         };
-        squadGrid.KeyDown += (_, e) =>
+        squadGrid.AddHandler(InputElement.KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.Enter && squadGrid.SelectedItem is SquadPlayerRow r)
             {
                 OpenPlayerFromSquad(r.Player);
                 e.Handled = true;
             }
-        };
+        }, RoutingStrategies.Tunnel);
         AttachPlayerContextMenu(squadGrid, item => (item as SquadPlayerRow)?.Player);
 
         // Header click sorts like the Players table: numbers start high to low, text starts A to Z, a second click reverses.
@@ -358,21 +367,25 @@ public sealed partial class MainWindow
 
     async void OpenPlayerFromSquad(PlayerRecord player)
     {
-        ulong addr = player.Address;
-        int? id = player.Id;
+        try
+        {
+            ulong addr = player.Address;
+            int? id = player.Id;
 
-        if (rows.Count == 0 && backend.State.Status == ConnectionStatus.Connected)
-            await LoadAsync();
+            if (rows.Count == 0 && backend.State.Status == ConnectionStatus.Connected)
+                await LoadAsync();
 
-        var target = rows.OfType<PlayerRecord>()
-            .FirstOrDefault(p => p.Address == addr || (id is not null && p.Id == id))
-            ?? player;
+            var target = rows.OfType<PlayerRecord>()
+                .FirstOrDefault(p => p.Address == addr || (id is not null && p.Id == id))
+                ?? player;
 
-        updating = true;
-        selected = target;
-        grid.SelectedItem = target;
-        updating = false;
-        ShowDetailTab(target);
-        status.Text = Loc.F("Opened {0}", target.DisplayName);
+            updating = true;
+            selected = target;
+            grid.SelectedItem = target;
+            updating = false;
+            ShowDetailTab(target);
+            status.Text = Loc.F("Opened {0}", target.DisplayName);
+        }
+        catch (Exception ex) { status.Text = UserMessage.For(ex); }
     }
 }

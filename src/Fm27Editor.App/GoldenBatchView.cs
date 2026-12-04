@@ -48,6 +48,11 @@ public sealed partial class MainWindow
         grid.Columns.Add(new DataGridTextColumn { Header = Loc.S("Reason"), Binding = new Binding("Reason"), Width = new DataGridLength(130) });
         grid.Columns.Add(new DataGridTextColumn { Header = Loc.S("Detail"), Binding = new Binding("Detail"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         IReadOnlyList<GoldenGenerationEntry>? plan = null;
+        void InvalidatePlan() => plan = null;
+        minPa.ValueChanged += (_, _) => InvalidatePlan();
+        maxPa.ValueChanged += (_, _) => InvalidatePlan();
+        maxAge.ValueChanged += (_, _) => InvalidatePlan();
+        wonderkid.SelectionChanged += (_, _) => InvalidatePlan();
 
         GoldenGenerationRequest Request()
         {
@@ -63,7 +68,7 @@ public sealed partial class MainWindow
 
         void Preview()
         {
-            if (busy) return;
+            if (busy || backend.SaveChanged || !ReferenceEquals(backend.Data?.Session, session)) return;
             busy = true;
             try
             {
@@ -85,6 +90,7 @@ public sealed partial class MainWindow
         snapshot.Click += (_, _) =>
         {
             baseline = getSquad().ToList();
+            InvalidatePlan();
             baselineLabel.Text = Loc.F("Baseline: {0} players ({1})", baseline.Count, DateTime.Now.ToString("HH:mm"));
         };
         var preview = new Button { Content = Loc.S("Preview") };
@@ -92,7 +98,7 @@ public sealed partial class MainWindow
         var apply = new Button { Content = Loc.S("Apply") };
         apply.Click += (_, _) =>
         {
-            if (busy) return;
+            if (busy || backend.SaveChanged || !ReferenceEquals(backend.Data?.Session, session)) return;
             if (plan is null) Preview();
             if (plan is null || plan.Count(e => e.WillWrite) == 0) { onStatus?.Invoke(Loc.S("Golden Batch: nothing to apply.")); return; }
             busy = true;
@@ -125,6 +131,6 @@ public sealed partial class MainWindow
         stack.Children.Add(baselineLabel);
         stack.Children.Add(grid);
         var window = new Window { Title = Loc.S("Golden Batch — Preview"), Width = 760, Height = 520, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = stack };
-        window.Show();
+        window.Show(this);
     }
 }

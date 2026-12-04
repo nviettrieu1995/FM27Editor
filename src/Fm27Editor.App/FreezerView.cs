@@ -11,7 +11,9 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Fm27Editor.Core.Clubs;
 using Fm27Editor.Core.Game;
+using Fm27Editor.Core.Memory;
 using Fm27Editor.Core.Players;
+using Fm27Editor.Core.Settings;
 using Fm27Editor.Core.Staff;
 
 namespace Fm27Editor.App;
@@ -32,10 +34,12 @@ public sealed partial class MainWindow
                     isFrozen = value;
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsFrozen)));
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FrozenText)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FrozenForeground)));
                 }
             }
         }
         public string FrozenText => Loc.S(IsFrozen ? "True" : "False");
+        public IBrush FrozenForeground => AppTheme.Brush(IsFrozen ? "#38BDF8" : "#64748B");
         public int Id { get; init; }
         public string Inf { get; init; } = "";
         public string Name { get; init; } = "";
@@ -45,7 +49,7 @@ public sealed partial class MainWindow
         public string Nationalities { get; init; } = "";
         public string Club { get; init; } = "";
         public long? AskingPrice { get; init; }
-        public string AskingPriceText => AskingPrice is > 0 ? $"£{AskingPrice:N0}" : "—";
+        public string AskingPriceText => AskingPrice is { } price and > 0 ? CurrencySetting.Format(price) : "—";
         public string Positions { get; init; } = "";
         public string Job { get; init; } = "";
         public PlayerRecord? Player { get; init; }
@@ -185,13 +189,17 @@ public sealed partial class MainWindow
             {
                 Header = Loc.S("Frozen"),
                 Width = new DataGridLength(78),
-                CellTemplate = new FuncDataTemplate<FreezerRowItem>((row, _) => new TextBlock
+                CellTemplate = new FuncDataTemplate<FreezerRowItem>((_, _) =>
                 {
-                    Text = row.FrozenText,
-                    Foreground = row.IsFrozen ? Brush("#38BDF8") : Brush("#64748B"),
-                    FontWeight = FontWeight.SemiBold,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(6, 0),
+                    var tb = new TextBlock
+                    {
+                        FontWeight = FontWeight.SemiBold,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(6, 0),
+                    };
+                    tb.Bind(TextBlock.TextProperty, new Binding(nameof(FreezerRowItem.FrozenText)));
+                    tb.Bind(TextBlock.ForegroundProperty, new Binding(nameof(FreezerRowItem.FrozenForeground)));
+                    return tb;
                 }),
             });
 
@@ -266,7 +274,7 @@ public sealed partial class MainWindow
             {
                 dataGrid.Columns.Add(new DataGridTemplateColumn
                 {
-                    Header = Loc.S("Asking Price (£)"),
+                    Header = $"{Loc.S("Asking Price")} ({CurrencySetting.Current.Symbol})",
                     Width = new DataGridLength(138),
                     CellTemplate = new FuncDataTemplate<FreezerRowItem>((row, _) => new TextBlock
                     {
@@ -301,11 +309,24 @@ public sealed partial class MainWindow
             }
         }
 
-        DateOnly? gameDate = backend.Session.ReadGameDate();
-
-        void PopulateItems()
+        int populateVersion = 0;
+        CancellationTokenSource? populateCts = null;
+        window.Closed += (_, _) =>
         {
-            gridItems.Clear();
+            populateVersion++;
+            populateCts?.Cancel();
+            populateCts?.Dispose();
+            populateCts = null;
+        };
+
+        async Task PopulateItemsAsync()
+        {
+            int version = ++populateVersion;
+            populateCts?.Cancel();
+            populateCts?.Dispose();
+            populateCts = new CancellationTokenSource();
+            var token = populateCts.Token;
+
             string selectedClub = clubCombo.SelectedItem as string ?? "All Clubs";
             string search = nameFilter.Text?.Trim() ?? "";
 
@@ -325,41 +346,83 @@ public sealed partial class MainWindow
                     candidatePlayers = candidatePlayers.Where(p => p.Id is { } pid && (frozenIds.Contains(pid) || touchedPlayers.ContainsKey(pid))).ToList();
                 }
 
+                var missing = new List<PlayerRecord>();
                 foreach (var p in candidatePlayers)
                 {
                     if (p.Id is not { } pid) continue;
-                    if (!touchedPlayers.TryGetValue(pid, out var item))
+                    if (!touchedPlayers.ContainsKey(pid)) missing.Add(p);
+                }
+
+                if (missing.Count > 0)
+                {
+                    var session = backend.Session;
+                    var frozenSnapshot = freezer.Players.Select(fp => fp.Id).ToHashSet();
+                    List<FreezerRowItem> built;
+                    try
                     {
-                        bool isFrz = freezer.Players.Any(fp => fp.Id == pid);
-                        var injuries = backend.Session.ReadInjuries(p);
-                        var bans = backend.Session.ReadBans(p);
-                        string inf = SquadFormatters.FormatInfFlags(p, injuries.Count > 0, bans.Count > 0, false, isFrz);
-                        item = new FreezerRowItem
+                        built = await Task.Run(() =>
                         {
-                            Id = pid,
-                            IsFrozen = isFrz,
-                            Inf = inf,
-                            Name = p.DisplayName,
-                            Age = p.Age,
-                            CA = p.CurrentAbility,
-                            PA = p.PotentialAbility,
-                            Nationalities = p.Nationality?.Name ?? "",
-                            Club = p.Club?.Name ?? "",
-                            AskingPrice = p.AskingPrice,
-                            Positions = SquadFormatters.FormatPositions(p),
-                            Player = p,
-                        };
-                        touchedPlayers[pid] = item;
+                            var created = new List<FreezerRowItem>(missing.Count);
+                            using var reads = new BulkReadScope(session.Memory);
+                            var injuryReader = new InjuryReader(reads.Memory, session.Profile, session.Game.ModuleBase);
+                            var banReader = new BanReader(reads.Memory, session.Profile, session.Game.ModuleBase);
+                            foreach (var p in missing)
+                            {
+                                if (token.IsCancellationRequested) break;
+                                if (p.Id is not { } pid) continue;
+                                bool isFrz = frozenSnapshot.Contains(pid);
+                                IReadOnlyList<PlayerInjury> injuries = [];
+                                IReadOnlyList<PlayerBan> bans = [];
+                                try
+                                {
+                                    injuries = injuryReader.Read(p);
+                                    bans = banReader.Read(p);
+                                }
+                                catch (MemoryAccessException) { }
+                                catch (StaleObjectException) { }
+                                string inf = SquadFormatters.FormatInfFlags(p, injuries.Count > 0, bans.Count > 0, false, isFrz);
+                                created.Add(new FreezerRowItem
+                                {
+                                    Id = pid,
+                                    IsFrozen = isFrz,
+                                    Inf = inf,
+                                    Name = p.DisplayName,
+                                    Age = p.Age,
+                                    CA = p.CurrentAbility,
+                                    PA = p.PotentialAbility,
+                                    Nationalities = p.Nationality?.Name ?? "",
+                                    Club = p.Club?.Name ?? "",
+                                    AskingPrice = p.AskingPrice,
+                                    Positions = SquadFormatters.FormatPositions(p),
+                                    Player = p,
+                                });
+                            }
+                            return created;
+                        }, token);
                     }
-                    else
+                    catch (OperationCanceledException) { return; }
+                    catch (Exception ex)
                     {
-                        item.IsFrozen = freezer.Players.Any(fp => fp.Id == pid);
+                        if (version == populateVersion) status.Text = Loc.F("Freezer: {0}", UserMessage.For(ex));
+                        return;
                     }
+                    if (token.IsCancellationRequested || version != populateVersion) return;
+                    foreach (var item in built)
+                        touchedPlayers.TryAdd(item.Id, item);
+                }
+
+                gridItems.Clear();
+                var currentFrozen = freezer.Players.Select(fp => fp.Id).ToHashSet();
+                foreach (var p in candidatePlayers)
+                {
+                    if (p.Id is not { } pid || !touchedPlayers.TryGetValue(pid, out var item)) continue;
+                    item.IsFrozen = currentFrozen.Contains(pid);
                     gridItems.Add(item);
                 }
             }
             else
             {
+                gridItems.Clear();
                 var candidateStaff = staffRows;
                 if (selectedClub != "All Clubs")
                     candidateStaff = candidateStaff.Where(s => string.Equals(s.Club, selectedClub, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -459,120 +522,155 @@ public sealed partial class MainWindow
 
         dataGrid.SelectionChanged += (_, _) => UpdateSelectionState();
 
-        unfreezeSelected.Click += (_, _) =>
+        async Task RefreshItemsAsync()
         {
-            var selectedRows = dataGrid.SelectedItems.OfType<FreezerRowItem>().ToList();
-            if (selectedRows.Count == 0) return;
-            int count = 0;
-            foreach (var item in selectedRows)
-            {
-                try
-                {
-                    if (item.Player is not null)
-                    {
-                        backend.Edits.Execute(() => freezer.RemovePlayer(item.Id));
-                        item.IsFrozen = false;
-                        count++;
-                    }
-                    else if (item.Staff is not null)
-                    {
-                        backend.Edits.Execute(() => freezer.RemoveStaff(item.Id));
-                        item.IsFrozen = false;
-                        count++;
-                    }
-                }
-                catch (Exception ex) { status.Text = Loc.F("Freezer: {0}", UserMessage.For(ex)); }
-            }
-            status.Text = Loc.F("Unfrozen {0} item(s)", count);
+            await PopulateItemsAsync();
             UpdateSelectionState();
-        };
+        }
+
+        void RunFreezerBatch(string actionTitle, IReadOnlyList<FreezerRowItem> items, bool freeze)
+        {
+            if (items.Count == 0) return;
+            int count = 0;
+            var failed = new List<string>();
+            using (backend.Edits.Group("Freezer", Loc.S("Freezer"), Loc.S(actionTitle)))
+            {
+                foreach (var item in items)
+                {
+                    if (item.IsFrozen == freeze) continue;
+                    try
+                    {
+                        if (freeze)
+                        {
+                            if (item.Player is { } p)
+                            {
+                                backend.Edits.Execute(() => freezer.SetPlayer(p, FrozenPlayer.AllAttributes(p)));
+                                item.IsFrozen = true;
+                                count++;
+                            }
+                            else if (item.Staff is { } s)
+                            {
+                                backend.Edits.Execute(() => freezer.SetStaff(s, FrozenStaff.AllAttributes(s)));
+                                item.IsFrozen = true;
+                                count++;
+                            }
+                        }
+                        else
+                        {
+                            if (item.Player is not null)
+                            {
+                                backend.Edits.Execute(() => freezer.RemovePlayer(item.Id));
+                                item.IsFrozen = false;
+                                count++;
+                            }
+                            else if (item.Staff is not null)
+                            {
+                                backend.Edits.Execute(() => freezer.RemoveStaff(item.Id));
+                                item.IsFrozen = false;
+                                count++;
+                            }
+                        }
+                    }
+                    catch (Exception ex) { failed.Add($"{item.Name}: {UserMessage.For(ex)}"); }
+                }
+            }
+            string summary = freeze ? Loc.F("Frozen {0} item(s)", count) : Loc.F("Unfrozen {0} item(s)", count);
+            status.Text = failed.Count == 0
+                ? summary
+                : count == 0
+                    ? Loc.F("Freezer: {0}", failed[0])
+                    : $"{summary} ({string.Join("; ", failed.Take(2))})";
+            UpdateSelectionState();
+        }
+
+        unfreezeSelected.Click += (_, _) =>
+            RunFreezerBatch("Unfreeze Selected", dataGrid.SelectedItems.OfType<FreezerRowItem>().ToList(), freeze: false);
 
         freezeSelected.Click += (_, _) =>
-        {
-            var selectedRows = dataGrid.SelectedItems.OfType<FreezerRowItem>().ToList();
-            if (selectedRows.Count == 0) return;
-            int count = 0;
-            foreach (var item in selectedRows)
-            {
-                try
-                {
-                    if (item.Player is { } p)
-                    {
-                        backend.Edits.Execute(() => freezer.SetPlayer(p, FrozenPlayer.AllAttributes(p)));
-                        item.IsFrozen = true;
-                        count++;
-                    }
-                    else if (item.Staff is { } s)
-                    {
-                        backend.Edits.Execute(() => freezer.SetStaff(s, FrozenStaff.AllAttributes(s)));
-                        item.IsFrozen = true;
-                        count++;
-                    }
-                }
-                catch (Exception ex) { status.Text = Loc.F("Freezer: {0}", UserMessage.For(ex)); }
-            }
-            status.Text = Loc.F("Frozen {0} item(s)", count);
-            UpdateSelectionState();
-        };
+            RunFreezerBatch("Freeze Selected", dataGrid.SelectedItems.OfType<FreezerRowItem>().ToList(), freeze: true);
 
         unfreezeAll.Click += (_, _) =>
         {
-            int count = 0;
-            foreach (var item in gridItems.ToList())
+            var frozenPlayers = freezer.Players.ToArray();
+            var frozenStaff = freezer.Staff.ToArray();
+            if (frozenPlayers.Length == 0 && frozenStaff.Length == 0)
             {
-                try
-                {
-                    if (item.Player is not null)
-                    {
-                        backend.Edits.Execute(() => freezer.RemovePlayer(item.Id));
-                        item.IsFrozen = false;
-                        count++;
-                    }
-                    else if (item.Staff is not null)
-                    {
-                        backend.Edits.Execute(() => freezer.RemoveStaff(item.Id));
-                        item.IsFrozen = false;
-                        count++;
-                    }
-                }
-                catch { }
+                status.Text = Loc.F("Unfrozen {0} item(s)", 0);
+                return;
             }
-            status.Text = Loc.F("Unfrozen {0} item(s)", count);
+            int count = 0;
+            var failed = new List<string>();
+            using (backend.Edits.Group("Freezer", Loc.S("Freezer"), Loc.S("Unfreeze All")))
+            {
+                foreach (var fp in frozenPlayers)
+                {
+                    try
+                    {
+                        backend.Edits.Execute(() => freezer.RemovePlayer(fp.Id));
+                        if (touchedPlayers.TryGetValue(fp.Id, out var item)) item.IsFrozen = false;
+                        count++;
+                    }
+                    catch (Exception ex) { failed.Add($"{(touchedPlayers.TryGetValue(fp.Id, out var item) ? item.Name : fp.Id.ToString(Inv))}: {UserMessage.For(ex)}"); }
+                }
+                foreach (var fs in frozenStaff)
+                {
+                    try
+                    {
+                        backend.Edits.Execute(() => freezer.RemoveStaff(fs.Id));
+                        if (touchedStaff.TryGetValue(fs.Id, out var item)) item.IsFrozen = false;
+                        count++;
+                    }
+                    catch (Exception ex) { failed.Add($"{(touchedStaff.TryGetValue(fs.Id, out var item) ? item.Name : fs.Id.ToString(Inv))}: {UserMessage.For(ex)}"); }
+                }
+            }
+            foreach (var item in gridItems) item.IsFrozen = false;
+            string summary = Loc.F("Unfrozen {0} item(s)", count);
+            status.Text = failed.Count == 0
+                ? summary
+                : count == 0
+                    ? Loc.F("Freezer: {0}", failed[0])
+                    : $"{summary} ({string.Join("; ", failed.Take(2))})";
             UpdateSelectionState();
         };
 
-        playersPill.Click += (_, _) =>
+        playersPill.Click += async (_, _) =>
         {
             if (!isStaffTab) return;
-            isStaffTab = false;
-            StylePills();
-            BuildColumns();
-            PopulateItems();
-            UpdateSelectionState();
+            try
+            {
+                isStaffTab = false;
+                StylePills();
+                BuildColumns();
+                await RefreshItemsAsync();
+            }
+            catch (Exception ex) { status.Text = Loc.F("Freezer: {0}", UserMessage.For(ex)); }
         };
 
         staffPill.Click += async (_, _) =>
         {
             if (isStaffTab) return;
-            isStaffTab = true;
-            StylePills();
-            if (staffRows.Count == 0)
-                await LoadStaffAsync();
-            BuildColumns();
-            PopulateItems();
-            UpdateSelectionState();
+            try
+            {
+                isStaffTab = true;
+                StylePills();
+                if (staffRows.Count == 0)
+                    await LoadStaffAsync();
+                BuildColumns();
+                await RefreshItemsAsync();
+            }
+            catch (Exception ex) { status.Text = Loc.F("Freezer: {0}", UserMessage.For(ex)); }
         };
 
-        clubCombo.SelectionChanged += (_, _) =>
+        clubCombo.SelectionChanged += async (_, _) =>
         {
-            PopulateItems();
-            UpdateSelectionState();
+            try { await RefreshItemsAsync(); }
+            catch (Exception ex) { status.Text = Loc.F("Freezer: {0}", UserMessage.For(ex)); }
         };
 
-        nameFilter.TextChanged += (_, _) =>
+        nameFilter.TextChanged += async (_, _) =>
         {
-            PopulateItems();
-            UpdateSelectionState();
+            try { await RefreshItemsAsync(); }
+            catch (Exception ex) { status.Text = Loc.F("Freezer: {0}", UserMessage.For(ex)); }
         };
 
         var topBar = new DockPanel
@@ -622,8 +720,7 @@ public sealed partial class MainWindow
         window.KeyDown += (_, e) => { if (e.Key == Key.Escape) { window.Close(); e.Handled = true; } };
 
         BuildColumns();
-        PopulateItems();
-        UpdateSelectionState();
+        await RefreshItemsAsync();
 
         await window.ShowDialog(this);
     }

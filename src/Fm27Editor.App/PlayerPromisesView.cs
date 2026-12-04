@@ -21,11 +21,11 @@ public sealed partial class MainWindow
         public DateBox Deadline { get; } = new() { Width = 120 };
         public int Parameter0 { get; set; } = record.Parameter0;
         public int Parameter1 { get; set; } = record.Parameter1;
-        public int TypeId => (Type.SelectedItem as PromiseType)?.Id ?? record.TypeId;
+        public int TypeId => (Type.SelectedItem as PromiseType)?.Id ?? Record.TypeId;
 
         /// <summary>The list for the type box: FMRTE's 68 types, plus "Unknown (N)" when the game made a promise of a kind FMRTE does not list (67 on the Steam save).</summary>
-        public IReadOnlyList<PromiseType> TypeChoices => PromiseTypes.Find(record.TypeId) is null
-            ? [.. PromiseTypes.All, new PromiseType(record.TypeId, Loc.F("Unknown ({0})", record.TypeId), PromiseParameter.None)]
+        public IReadOnlyList<PromiseType> TypeChoices => PromiseTypes.Find(Record.TypeId) is null
+            ? [.. PromiseTypes.All, new PromiseType(Record.TypeId, Loc.F("Unknown ({0})", Record.TypeId), PromiseParameter.None)]
             : PromiseTypes.All;
     }
 
@@ -78,27 +78,32 @@ public sealed partial class MainWindow
             var change = new Button { Content = Loc.S("Change"), Margin = new Thickness(8, 0, 0, 0) };
             change.Click += async (_, _) =>
             {
-                if (await choose() is not { } picked) return;
-                set(picked.Id);
-                text.Text = picked.Name;
-                Refresh();
+                try
+                {
+                    if (await choose() is not { } picked) return;
+                    set(picked.Id);
+                    text.Text = picked.Name;
+                    Refresh();
+                }
+                catch (Exception ex) { status.Text = UserMessage.For(ex); }
             };
             return new StackPanel { Orientation = Orientation.Horizontal, Children = { text, change } };
         }
 
-        Task<(string Name, int Id)?> ChooseCompetition() => PickerDialog.Show(this, Loc.S("Search Competitions"), q =>
-        {
-            return Competitions().Where(c => c.Name is not null && PickerSearch.Hit(q, c.Name)).Take(200)
-                .Select(c => (c.Name!, (object)c.Index)).ToList();
-        }).ContinueWith(t => t.Result is int index ? ((string, int)?)(CompetitionName(index), index) : null);
+        async Task<(string Name, int Id)?> ChooseCompetition() =>
+            await PickerDialog.Show(this, Loc.S("Search Competitions"), q =>
+            {
+                return Competitions().Where(c => c.Name is not null && PickerSearch.Hit(q, c.Name)).Take(200)
+                    .Select(c => (c.Name!, (object)c.Index)).ToList();
+            }) is int index ? (CompetitionName(index), index) : null;
 
-        Task<(string Name, int Id)?> ChoosePerson() => PickerDialog.Show(this, Loc.S("Searching Persons"), q =>
-        {
-            string folded = Fold(q);
-            var found = new List<(string, object)>();
-            foreach (var (index, name) in PersonNames()) if (PickerSearch.Hit(q, name)) { found.Add((name, (int)index)); if (found.Count >= 200) break; }
-            return found;
-        }).ContinueWith(t => t.Result is int index ? ((string, int)?)(PersonName(index), index) : null);
+        async Task<(string Name, int Id)?> ChoosePerson() =>
+            await PickerDialog.Show(this, Loc.S("Searching Persons"), q =>
+            {
+                var found = new List<(string, object)>();
+                foreach (var (index, name) in PersonNames()) if (PickerSearch.Hit(q, name)) { found.Add((name, (int)index)); if (found.Count >= 200) break; }
+                return found;
+            }) is int index ? (PersonName(index), index) : null;
 
         foreach (var e in editors)
         {

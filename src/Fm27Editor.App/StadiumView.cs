@@ -80,7 +80,7 @@ internal sealed class StadiumScreen(IScreenHost host)
     }
 
     protected override bool Matches(StadiumRow row, string q) =>
-        Fold(row.Name).Contains(q, StringComparison.Ordinal) || Fold(row.Owner).Contains(q, StringComparison.Ordinal)
+        Fold(row.Name ?? "").Contains(q, StringComparison.Ordinal) || Fold(row.Owner ?? "").Contains(q, StringComparison.Ordinal)
         || row.Id.ToString(Inv).Contains(q, StringComparison.Ordinal);
 
     protected override StadiumRecord RecordOf(StadiumRow row) => row.Stadium;
@@ -127,7 +127,7 @@ internal sealed class StadiumScreen(IScreenHost host)
     {
         var values = Host.Backend.Session.StadiumWriter.ReadFields(s.Address);
         snapshot = values;
-        var offsets = Host.Backend.Session.Profile.Stadium!;
+        var offsets = Host.Backend.Session.Profile.Stadium;
 
         Control SeatColourControl()
         {
@@ -176,10 +176,11 @@ internal sealed class StadiumScreen(IScreenHost host)
             {
                 var codes = choices.Keys.Union([original]).OrderBy(c => c).ToArray();
                 var combo = new ComboBox { ItemsSource = codes.Select(c => StadiumLabels.Choice(f, c)).ToArray(), MinWidth = 156 };
-                long current = draft.Fields.TryGetValue(f, out var d) ? long.Parse(d) : original;
+                long current = draft.Fields.TryGetValue(f, out var d) && long.TryParse(d, System.Globalization.NumberStyles.Integer, Inv, out long parsed) ? parsed : original;
                 combo.SelectedIndex = Array.IndexOf(codes, current);
                 combo.SelectionChanged += (_, _) =>
                 {
+                    if (combo.SelectedIndex < 0 || combo.SelectedIndex >= codes.Length) return;
                     long code = codes[combo.SelectedIndex];
                     if (code == original) draft.Fields.Remove(f); else draft.Fields[f] = code.ToString(Inv);
                     changed();
@@ -196,7 +197,11 @@ internal sealed class StadiumScreen(IScreenHost host)
         {
             badges.Children.Add(UiKit.MetaDot());
             var ownerLink = UiKit.MetaLinkButton(owner.DisplayName, highlight: true);
-            ownerLink.Click += async (_, _) => await Host.OpenClubAsync(owner.Address);
+            ownerLink.Click += async (_, _) =>
+            {
+                try { await Host.OpenClubAsync(owner.Address); }
+                catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
+            };
             badges.Children.Add(ownerLink);
         }
 
@@ -223,14 +228,14 @@ internal sealed class StadiumScreen(IScreenHost host)
             stadiumItems.Add((Loc.S("Environment"), FieldControl(StadiumField.Environment, values[StadiumField.Environment])));
         var stadiums = Host.Backend.Session.Stadiums;
         ulong locationNow = stadiums.LocationPointer(s.Address);
-        stadiumItems.Add((Loc.S("Location"), PickerRow(draft.Location?.Name ?? stadiums.LocationOf(s.Address)?.Name ?? "", locationNow != 0 && draft.Location is null ? () => Host.OpenCity(locationNow) : null, draft.Location is not null, async () =>
+        stadiumItems.Add((Loc.S("Location"), PickerRow(draft.Location?.Name ?? stadiums.LocationOf(s.Address)?.Name ?? "", locationNow != 0 && draft.Location is null ? () => { Host.OpenCity(locationNow); return Task.CompletedTask; } : null, draft.Location is not null, async () =>
         {
             var city = await ChooseCityAsync();
             if (city is null) return;
             draft.Location = city.Address == stadiums.LocationPointer(s.Address) ? null : city;
             changed(); Reopen();
         })));
-        stadiumItems.Add((Loc.S("Owner"), PickerRow(draft.Owner?.DisplayName ?? s.Owner?.DisplayName ?? "", s.Owner is { } stadiumOwner && draft.Owner is null ? () => _ = Host.OpenClubAsync(stadiumOwner.Address) : null, draft.Owner is not null, async () =>
+        stadiumItems.Add((Loc.S("Owner"), PickerRow(draft.Owner?.DisplayName ?? s.Owner?.DisplayName ?? "", s.Owner is { } stadiumOwner && draft.Owner is null ? () => Host.OpenClubAsync(stadiumOwner.Address) : null, draft.Owner is not null, async () =>
         {
             var club = await ChooseClubAsync();
             if (club is null) return;
@@ -240,7 +245,7 @@ internal sealed class StadiumScreen(IScreenHost host)
         if (values.ContainsKey(StadiumField.OwnerType))
             stadiumItems.Add((Loc.S("Owner Type"), FieldControl(StadiumField.OwnerType, values[StadiumField.OwnerType])));
         ulong nearbyNow = stadiums.NearbyPointer(s.Address);
-        stadiumItems.Add((Loc.S("Nearby Stadium"), PickerRow(draft.Nearby?.DisplayName ?? s.NearbyStadium ?? "", nearbyNow != 0 && draft.Nearby is null ? () => Host.OpenStadium(nearbyNow) : null, draft.Nearby is not null, async () =>
+        stadiumItems.Add((Loc.S("Nearby Stadium"), PickerRow(draft.Nearby?.DisplayName ?? s.NearbyStadium ?? "", nearbyNow != 0 && draft.Nearby is null ? () => { Host.OpenStadium(nearbyNow); return Task.CompletedTask; } : null, draft.Nearby is not null, async () =>
         {
             var other = await ChooseStadiumAsync(s);
             if (other is null) return;
@@ -269,16 +274,22 @@ internal sealed class StadiumScreen(IScreenHost host)
                 CoordinateBox(s.Longitude.ToString("0.000000", Inv), () => draft.Longitude, v => draft.Longitude = v),
             },
         }));
-        foreach (var (flag, flagLabel) in StadiumLabels.Flags)
+        if (offsets is not null)
         {
-            bool original = StadiumLabels.FlagOn(s, offsets, flag);
-            var box = new CheckBox { IsChecked = draft.Flags.GetValueOrDefault(flag, original) };
-            box.IsCheckedChanged += (_, _) => { bool on = box.IsChecked == true; if (on == original) draft.Flags.Remove(flag); else draft.Flags[flag] = on; changed(); };
-            stadiumItems.Add((Loc.S(flagLabel), box));
+            foreach (var (flag, flagLabel) in StadiumLabels.Flags)
+            {
+                bool original = StadiumLabels.FlagOn(s, offsets, flag);
+                var box = new CheckBox { IsChecked = draft.Flags.GetValueOrDefault(flag, original) };
+                box.IsCheckedChanged += (_, _) => { bool on = box.IsChecked == true; if (on == original) draft.Flags.Remove(flag); else draft.Flags[flag] = on; changed(); };
+                stadiumItems.Add((Loc.S(flagLabel), box));
+            }
         }
 
         var pitchItems = StadiumLabels.Groups[2].Items.Where(i => values.ContainsKey(i.Field)).Select(i => (Loc.S(i.Label), FieldControl(i.Field, values[i.Field]))).ToList();
-        pitchItems.Insert(pitchItems.FindIndex(i => i.Item1 == Loc.S("Pitch Width (m)")) + 1, (Loc.S("Int. Length / Width (m)"), IntSizeControl()));
+        int widthIdx = pitchItems.FindIndex(i => i.Item1 == Loc.S("Pitch Width (m)"));
+        pitchItems.Insert(widthIdx >= 0 ? widthIdx + 1 : pitchItems.Count, (Loc.S("Int. Length / Width (m)"), IntSizeControl()));
+
+        var capacityItems = StadiumLabels.Groups[1].Items.Where(i => values.ContainsKey(i.Field)).Select(i => (Loc.S(i.Label), FieldControl(i.Field, values[i.Field]))).ToList();
 
         var informationPanel = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 310 };
         var columns = new[] { new StackPanel { Spacing = 12 }, new StackPanel { Spacing = 12 } };
@@ -287,8 +298,10 @@ internal sealed class StadiumScreen(IScreenHost host)
         informationPanel.Children.Add(columns[0]);
         informationPanel.Children.Add(columns[1]);
         columns[0].Children.Add(UiKit.Card("Stadium", ItemRows(stadiumItems)));
-        columns[1].Children.Add(UiKit.Card(StadiumLabels.Groups[1].Title, ItemRows(StadiumLabels.Groups[1].Items.Where(i => values.ContainsKey(i.Field)).Select(i => (Loc.S(i.Label), FieldControl(i.Field, values[i.Field]))))));
-        columns[1].Children.Add(UiKit.Card(StadiumLabels.Groups[2].Title, ItemRows(pitchItems)));
+        if (capacityItems.Count > 0)
+            columns[1].Children.Add(UiKit.Card(StadiumLabels.Groups[1].Title, ItemRows(capacityItems)));
+        if (pitchItems.Count > 0)
+            columns[1].Children.Add(UiKit.Card(StadiumLabels.Groups[2].Title, ItemRows(pitchItems)));
 
         // Section 2: Stadium Details
         var detailsCard = UiKit.Card("Stadium Details", ItemRows([
@@ -378,14 +391,36 @@ internal sealed class StadiumScreen(IScreenHost host)
     }
 
     /// <summary>A value with a Change button, as FMRTE shows Owner and Location (a link to the owner when there is one).</summary>
-    Control PickerRow(string text, Action? open, bool pending, Action change)
+    Control PickerRow(string text, Func<Task>? open, bool pending, Func<Task> change)
     {
-        Control value = open is null
-            ? new TextBlock { Text = text, FontSize = 13, Foreground = UiKit.Brush(pending ? "#C4B5FD" : "#F1F5F9"), VerticalAlignment = VerticalAlignment.Center }
-            : UiKit.MetaLinkButton(text, highlight: true);
-        if (open is not null && value is Button link) link.Click += (_, _) => open();
+        bool hasText = !string.IsNullOrWhiteSpace(text);
+        Control value;
+        if (open is not null && hasText)
+        {
+            var link = UiKit.MetaLinkButton(text, highlight: true);
+            link.Click += async (_, _) =>
+            {
+                try { await open(); }
+                catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
+            };
+            value = link;
+        }
+        else
+        {
+            value = new TextBlock
+            {
+                Text = hasText ? text : "—",
+                FontSize = 13,
+                Foreground = hasText ? UiKit.Brush(pending ? "#C4B5FD" : "#F1F5F9") : UiKit.TextMuted,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+        }
         var button = new Button { Content = Loc.S("Change"), Margin = new Thickness(8, 0, 0, 0) };
-        button.Click += (_, _) => change();
+        button.Click += async (_, _) =>
+        {
+            try { await change(); }
+            catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
+        };
         return new StackPanel { Orientation = Orientation.Horizontal, Children = { value, button } };
     }
 
@@ -472,15 +507,16 @@ internal sealed class StadiumScreen(IScreenHost host)
         ulong locationBefore = session.Stadiums.LocationPointer(s.Address), nearbyBefore = session.Stadiums.NearbyPointer(s.Address);
         write = () =>
         {
-            foreach (var (f, v) in fields) writer.SetField(s.Address, f, before[f], v);
+            foreach (var (f, v) in fields)
+                if (before.TryGetValue(f, out long oldVal)) writer.SetField(s.Address, f, oldVal, v);
             if (seatColour is { } colour) writer.SetSeatColour(s, colour);
             if (latitude is not null || longitude is not null) writer.SetCoordinates(s, latitude, longitude);
             var current = s;
-            foreach (var (flag, on) in flags) { writer.SetFlag(current, flag, on); current = session.Stadiums.Reload(s.Address)!; }
-            if (intSize is { } requested) { writer.SetInternationalSize(current, requested.On ? (requested.Length, requested.Width) : null); current = session.Stadiums.Reload(s.Address)!; }
+            foreach (var (flag, on) in flags) { writer.SetFlag(current, flag, on); current = session.Stadiums.Reload(s.Address) ?? current; }
+            if (intSize is { } requested) { writer.SetInternationalSize(current, requested.On ? (requested.Length, requested.Width) : null); current = session.Stadiums.Reload(s.Address) ?? current; }
             foreach (var (i, (c, roof, seats, tunnel)) in stands) writer.SetStand(current, i, c, roof, seats, tunnel);
-            if (pendingLocation is { } city) { writer.SetLocation(current, locationBefore, city.Address); current = session.Stadiums.Reload(s.Address)!; }
-            if (pendingNearby is { } near) { writer.SetNearby(current, nearbyBefore, near.Address); current = session.Stadiums.Reload(s.Address)!; }
+            if (pendingLocation is { } city) { writer.SetLocation(current, locationBefore, city.Address); current = session.Stadiums.Reload(s.Address) ?? current; }
+            if (pendingNearby is { } near) { writer.SetNearby(current, nearbyBefore, near.Address); current = session.Stadiums.Reload(s.Address) ?? current; }
             if (pendingOwner is { } club) writer.SetOwner(current, club.Address);
             return count;
         };

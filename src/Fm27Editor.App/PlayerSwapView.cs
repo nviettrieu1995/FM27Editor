@@ -72,7 +72,20 @@ public sealed partial class MainWindow
             clubCache = null;
             contractDrafts.Remove(player.Address); contractDrafts.Remove(other.Player.Address);
             foreach (var address in new[] { player.Address, other.Player.Address })
-                if (backend.Players.Reload(address) is { } fresh) { fresh.GameDate = backend.GameDate; ReplaceRow(fresh); if (address == player.Address) selected = fresh; }
+                if (backend.Players.Reload(address) is { } fresh)
+                {
+                    fresh.GameDate = backend.GameDate;
+                    ReplaceRow(fresh);
+                    if (playerTabs.FirstOrDefault(tab => tab.Player?.Address == fresh.Address) is { } openTab)
+                    {
+                        openTab.Player = fresh;
+                        if (drafts.TryGetValue(fresh.Address, out var staged))
+                            drafts[fresh.Address] = staged.Rebase(fresh);
+                        if (!ReferenceEquals(openTab.Panel, editor))
+                            ClearPlayerTabView(openTab);
+                    }
+                    if (address == player.Address) selected = fresh;
+                }
             RenderEditor();
             status.Text = Loc.F("Swapped {0} and {1}. Club finances show after Continue in FM.", player.DisplayName, other.Player.DisplayName);
         };

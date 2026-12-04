@@ -26,13 +26,30 @@ public sealed partial class MainWindow
         };
         void Refresh()
         {
+            if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) return;
             // The icon shows where a click goes: the sun while dark, the moon while light.
             icon.Data = Geometry.Parse(AppTheme.Mode == ThemeMode.Dark ? SunIcon : MoonIcon);
             ToolTip.SetTip(button, Loc.S(AppTheme.Mode == ThemeMode.Dark ? "Light theme" : "Dark theme"));
         }
+        bool subscribed = false;
+        void Subscribe()
+        {
+            if (subscribed) return;
+            AppTheme.Changed += Refresh;
+            Fm27Editor.Core.Settings.LanguageSetting.Changed += Refresh;
+            subscribed = true;
+        }
+        void Unsubscribe()
+        {
+            if (!subscribed) return;
+            AppTheme.Changed -= Refresh;
+            Fm27Editor.Core.Settings.LanguageSetting.Changed -= Refresh;
+            subscribed = false;
+        }
         Refresh();
-        AppTheme.Changed += Refresh;
-        Fm27Editor.Core.Settings.LanguageSetting.Changed += Refresh;
+        Subscribe();
+        button.AttachedToVisualTree += (_, _) => { Subscribe(); Refresh(); };
+        button.DetachedFromVisualTree += (_, _) => Unsubscribe();
         button.Click += (_, _) => AppTheme.Toggle();
         return button;
     }

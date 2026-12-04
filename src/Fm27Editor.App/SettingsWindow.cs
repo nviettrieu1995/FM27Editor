@@ -21,8 +21,7 @@ public sealed partial class MainWindow
             MinWidth = 34, Width = 34, MinHeight = 28, Height = 28,
             Background = Brush("#181C29"), BorderBrush = Brush("#272D42"), BorderThickness = new Thickness(1), Foreground = Brush("#DCE2EE"),
         };
-        ToolTip.SetTip(button, Loc.S("Settings"));
-        Fm27Editor.Core.Settings.LanguageSetting.Changed += () => ToolTip.SetTip(button, Loc.S("Settings"));
+        Loc.BindToolTip(button, "Settings");
         button.Click += (_, _) => ShowSettings();
         return button;
     }
@@ -56,9 +55,10 @@ public sealed partial class MainWindow
         // choice and stays. Money is always stored in pounds; this only changes what is shown and how typed amounts convert.
         var detected = Fm27Editor.Core.Settings.GameCurrency.Detected();
         string AutoCurrencyLabel() => detected is { } d ? Loc.F("Same as the game ({0})", d.Code) : Loc.S("Same as the game (not recognised, £)");
-        string autoLabel = AutoCurrencyLabel();
-        var currencyChoices = new[] { new CurrencyChoice(null, autoLabel) }
+        CurrencyChoice[] BuildCurrencyChoices() => new[] { new CurrencyChoice(null, AutoCurrencyLabel()) }
             .Concat(Fm27Editor.Core.Settings.CurrencySetting.Available.Select(c => new CurrencyChoice(c, $"{c.Code} - {Loc.S(c.Name)} - {c.Symbol}"))).ToArray();
+        var currencyChoices = BuildCurrencyChoices();
+        bool syncingCurrencyCombo = false;
         var currencyCombo = new ComboBox
         {
             ItemsSource = currencyChoices,
@@ -69,7 +69,7 @@ public sealed partial class MainWindow
         };
         currencyCombo.SelectionChanged += (_, _) =>
         {
-            if (currencyCombo.SelectedItem is not CurrencyChoice chosen) return;
+            if (syncingCurrencyCombo || currencyCombo.SelectedItem is not CurrencyChoice chosen) return;
             if (chosen.Info is null)
             {
                 Fm27Editor.Core.Settings.CurrencySetting.SetFollowGame();
@@ -115,11 +115,85 @@ public sealed partial class MainWindow
         }
         ShowGraphicsPath();
         var graphicsRow = new StackPanel { Spacing = 6, Children = { chooseGraphics, graphicsPath } };
+
+        var healthTitle = new TextBlock { Text = Loc.T("Profile & Offset Diagnostics", "Chẩn đoán Profile & Offset"), FontSize = 13.5, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary };
+        var healthBtn = new Button { Content = Loc.T("Run Health Check", "Kiểm tra Offset"), HorizontalAlignment = HorizontalAlignment.Left };
+        var healthResults = new StackPanel { Spacing = 3 };
+        string DefaultHealthHint() => backend.State.Status == ConnectionStatus.Connected
+            ? Loc.T("Verify all 10 memory modules on the attached FM27 build.", "Kiểm tra nhanh 10 module bộ nhớ trên bản FM27 đang nối.")
+            : Loc.T("Load a game first to run diagnostics.", "Hãy tải game trước để chạy chẩn đoán.");
+        bool healthChecked = false;
+        int healthOkCount = 0, healthTotalCount = 0;
+        var healthHint = new TextBlock
+        {
+            Text = DefaultHealthHint(),
+            FontSize = 12, Foreground = UiKit.TextMuted, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+        };
+        healthBtn.IsEnabled = backend.State.Status == ConnectionStatus.Connected && !backend.SaveChanged;
+
+        var healthActionGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10 };
+        healthActionGrid.Children.Add(healthBtn);
+        Grid.SetColumn(healthHint, 1);
+        healthActionGrid.Children.Add(healthHint);
+
+        var healthCard = new Border
+        {
+            Background = UiKit.SurfaceAlt,
+            BorderBrush = UiKit.BorderSubtle,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(12, 10),
+            Child = new StackPanel { Spacing = 8, Children = { healthTitle, healthActionGrid, healthResults } },
+        };
+
         var window = new Window
         {
-            Title = Loc.S("Settings"), Width = 470, SizeToContent = SizeToContent.Height, CanResize = false,
+            Title = Loc.S("Settings"), Width = 520, MaxHeight = 640, SizeToContent = SizeToContent.Height, CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = UiKit.WindowBg,
-            Content = new StackPanel { Margin = new Thickness(20), Spacing = 14, Children = { row, currencyRow, langRow, graphicsRow } },
+            Content = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                Content = new StackPanel { Margin = new Thickness(20), Spacing = 14, Children = { row, currencyRow, langRow, graphicsRow, healthCard } },
+            },
+        };
+        healthBtn.Click += async (_, _) =>
+        {
+            if (backend.State.Status != ConnectionStatus.Connected || backend.SaveChanged) return;
+            var session = backend.Session;
+            healthBtn.IsEnabled = false;
+            healthHint.Text = Loc.T("Checking modules…", "Đang kiểm tra…");
+            healthResults.Children.Clear();
+            try
+            {
+                var checks = await Task.Run(() => new Fm27Editor.Core.Offsets.ProfileHealth(session.Memory, session.Profile, session.ModuleBase).Run());
+                if (!ReferenceEquals(settingsWindow, window) || backend.SaveChanged || !ReferenceEquals(backend.Data?.Session, session)) return;
+                healthChecked = true;
+                healthOkCount = checks.Count(c => c.Ok);
+                healthTotalCount = checks.Count;
+                healthHint.Text = Loc.T($"{healthOkCount}/{healthTotalCount} modules passed", $"{healthOkCount}/{healthTotalCount} module đạt chuẩn");
+                foreach (var c in checks)
+                {
+                    var rowHealth = new Grid { ColumnDefinitions = new ColumnDefinitions("105,54,*"), ColumnSpacing = 8 };
+                    rowHealth.Children.Add(new TextBlock { Text = c.Module, FontSize = 12, Foreground = UiKit.TextSecondary, VerticalAlignment = VerticalAlignment.Center });
+                    var verdict = new TextBlock { Text = c.Ok ? "PASS" : "FAIL", FontSize = 11.5, FontWeight = FontWeight.Bold, Foreground = Brush(c.Ok ? "#4ADE80" : "#F87171"), VerticalAlignment = VerticalAlignment.Center };
+                    Grid.SetColumn(verdict, 1); rowHealth.Children.Add(verdict);
+                    var detail = new TextBlock { Text = c.Detail, FontSize = 12, Foreground = UiKit.TextMuted, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+                    ToolTip.SetTip(detail, c.Detail);
+                    Grid.SetColumn(detail, 2); rowHealth.Children.Add(detail);
+                    healthResults.Children.Add(rowHealth);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!ReferenceEquals(settingsWindow, window)) return;
+                healthHint.Text = UserMessage.For(ex);
+            }
+            finally
+            {
+                if (ReferenceEquals(settingsWindow, window))
+                    healthBtn.IsEnabled = backend.State.Status == ConnectionStatus.Connected && !backend.SaveChanged;
+            }
         };
         chooseGraphics.Click += async (_, _) =>
         {
@@ -134,6 +208,21 @@ public sealed partial class MainWindow
             label.Text = Loc.S("Date format");
             currencyLabel.Text = Loc.S("Currency");
             langLabel.Text = Loc.S("Language");
+            syncingCurrencyCombo = true;
+            try
+            {
+                var updatedCurrency = BuildCurrencyChoices();
+                currencyCombo.ItemsSource = updatedCurrency;
+                currencyCombo.SelectedItem = Fm27Editor.Core.Settings.CurrencySetting.FollowGame
+                    ? updatedCurrency[0]
+                    : updatedCurrency.First(c => c.Info?.Code == Fm27Editor.Core.Settings.CurrencySetting.Current.Code);
+            }
+            finally { syncingCurrencyCombo = false; }
+            healthTitle.Text = Loc.T("Profile & Offset Diagnostics", "Chẩn đoán Profile & Offset");
+            healthBtn.Content = Loc.T("Run Health Check", "Kiểm tra Offset");
+            healthHint.Text = healthChecked
+                ? Loc.T($"{healthOkCount}/{healthTotalCount} modules passed", $"{healthOkCount}/{healthTotalCount} module đạt chuẩn")
+                : DefaultHealthHint();
         }
         LanguageSetting.Changed += RefreshLang;
         settingsWindow = window;

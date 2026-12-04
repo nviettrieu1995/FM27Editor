@@ -405,6 +405,8 @@ internal sealed class StaffFilterPanel : UserControl
             if (!string.IsNullOrWhiteSpace(box.Text)) count++;
         foreach (var (_, min, max) in attributeInputs)
             if (!string.IsNullOrWhiteSpace(min.Text) || !string.IsNullOrWhiteSpace(max.Text)) count++;
+        foreach (var (_, min, max) in trainingInputs)
+            if (!string.IsNullOrWhiteSpace(min.Text) || !string.IsNullOrWhiteSpace(max.Text)) count++;
         count += relationRows.Count(row => row.Kind.SelectedIndex >= 0);
         return count;
     }
@@ -445,7 +447,7 @@ internal sealed class StaffFilterPanel : UserControl
         relationStack.Children.Clear();
     }
 
-    static bool TryRange(string minText, string maxText, int min, int max, out int? lo, out int? hi)
+    static bool TryRange(string? minText, string? maxText, int min, int max, out int? lo, out int? hi)
     {
         lo = hi = null;
         if (!TryParse(minText, out lo) || !TryParse(maxText, out hi)) return false;

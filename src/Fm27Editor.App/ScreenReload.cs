@@ -18,8 +18,11 @@ public sealed partial class MainWindow
             return;
         }
         var players = rows.OfType<PlayerRecord>().ToList();
-        if (FavoriteStore.Count == 0) status.Text = Loc.S("No favourites yet. Star a player on his page.");
-        var window = new FavoritesWindow(players, PickPlayer);
+        if (players.Count == 0)
+            players = ScoutPlayers().ToList();
+        if (FavoriteStore.Count == 0 && !ShortlistStore.Shared.ListBuckets().Any(b => b.Entries.Count > 0))
+            status.Text = Loc.S("No favourites yet. Star a player on his page.");
+        var window = new FavoritesWindow(players, PickPlayer, attachContextMenu: AttachPlayerContextMenu);
         favouritesWindow = window;
         window.Closed += (_, _) => favouritesWindow = null;
         window.Show(this);

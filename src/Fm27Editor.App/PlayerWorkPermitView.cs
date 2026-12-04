@@ -108,24 +108,28 @@ public sealed partial class MainWindow
             var add = new Button { Content = "+", MinWidth = 28 };
             add.Click += async (_, _) =>
             {
-                var nations = NationCatalogueForPicker();
-                var nation = await PickerDialog.Show(this, Loc.S("Work Permit"), text =>
+                try
                 {
-                    string folded = Fold(text);
-                    return nations.Where(n => Fold(n.DisplayName).Contains(folded, StringComparison.Ordinal)).Take(200).Select(n => (n.DisplayName, n)).ToList();
-                }, watermark: Loc.S("Choose the nation that issues the permit"));
-                if (nation is null) return;
-                var year = new TextBox { Text = session.ReadGameDate()?.Year.ToString(Inv) ?? "", Width = 80, HorizontalContentAlignment = HorizontalAlignment.Right };
-                year.TextChanged += (_, _) => Changed();
-                var entry = (nation.Address, nation.DisplayName, year);
-                additions.Add(entry);
-                var card = new Border { Background = UiKit.SurfaceInput, BorderBrush = UiKit.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3),
-                    Child = Form(new TextBlock { Text = nation.DisplayName, VerticalAlignment = VerticalAlignment.Center, Foreground = UiKit.TextPrimary }, year, null, null) };
-                void Cancel() { additions.Remove(entry); added.Children.Remove(card); selectedCard = null; removeSelected = null; remove.IsEnabled = false; Changed(); }
-                card.PointerPressed += (_, _) => Select(card, Cancel);
-                added.Children.Add(card);
-                Select(card, Cancel);
-                Changed();
+                    var nations = NationCatalogueForPicker();
+                    var nation = await PickerDialog.Show(this, Loc.S("Work Permit"), text =>
+                    {
+                        string folded = Fold(text);
+                        return nations.Where(n => Fold(n.DisplayName).Contains(folded, StringComparison.Ordinal)).Take(200).Select(n => (n.DisplayName, n)).ToList();
+                    }, watermark: Loc.S("Choose the nation that issues the permit"));
+                    if (nation is null) return;
+                    var year = new TextBox { Text = session.ReadGameDate()?.Year.ToString(Inv) ?? "", Width = 80, HorizontalContentAlignment = HorizontalAlignment.Right };
+                    year.TextChanged += (_, _) => Changed();
+                    var entry = (nation.Address, nation.DisplayName, year);
+                    additions.Add(entry);
+                    var card = new Border { Background = UiKit.SurfaceInput, BorderBrush = UiKit.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3),
+                        Child = Form(new TextBlock { Text = nation.DisplayName, VerticalAlignment = VerticalAlignment.Center, Foreground = UiKit.TextPrimary }, year, null, null) };
+                    void Cancel() { additions.Remove(entry); added.Children.Remove(card); selectedCard = null; removeSelected = null; remove.IsEnabled = false; Changed(); }
+                    card.PointerPressed += (_, _) => Select(card, Cancel);
+                    added.Children.Add(card);
+                    Select(card, Cancel);
+                    Changed();
+                }
+                catch (Exception ex) { status.Text = UserMessage.For(ex); }
             };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { add, remove } };
             permitHost.Child = UiKit.Card("Work Permit", rows, rightHeader: buttons);

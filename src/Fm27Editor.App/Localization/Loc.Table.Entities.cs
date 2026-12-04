@@ -1299,5 +1299,37 @@ public static partial class Loc
         m["Winter Ball Start Date"] = "Ngày bắt đầu dùng bóng mùa đông";
         m["Wonderkid"] = "Thần đồng";
         m["Yearly"] = "Hằng năm";
+
+        // Shinryo v43: entity bulk actions, validation & card headings
+        m["{0:N0} clubs (selected)"] = "{0:N0} CLB (đã chọn)";
+        m["{0:N0} staff (selected)"] = "{0:N0} nhân viên (đã chọn)";
+        m["{0}: applied to {1:N0} club(s)"] = "{0}: đã áp dụng cho {1:N0} CLB";
+        m["{0}: choose info"] = "{0}: hãy chọn thông tin";
+        m["The injury is gone"] = "Chấn thương không còn tồn tại";
+        m["The plan is no longer in the list"] = "Kế hoạch không còn trong danh sách";
+        m["The player's career plans could not be read"] = "Không thể đọc kế hoạch sự nghiệp của cầu thủ";
+        m["The relationship is no longer in the list"] = "Mối quan hệ không còn trong danh sách";
+        m["Freeze Balance (Fixed)"] = "Đóng băng số dư (Cố định)";
+        m["Freeze Balance (Floor)"] = "Đóng băng số dư (Chống giảm)";
+        m["Unfreeze Balance"] = "Bỏ đóng băng số dư";
+        m["Medical & Match-Readiness Summary"] = "Tổng quan Y tế & Sẵn sàng thi đấu";
+        m["FMBase library"] = "Thư viện FMBase";
+        m["Wage & Squad Efficiency (Moneyball)"] = "Hiệu suất lương & đội hình (Moneyball)";
+        m["Who he resembles now in the loaded data"] = "Hiện giờ giống ai trong dữ liệu đã tải";
+        m["Who he'd be close to at his PA ceiling"] = "Nếu chạm trần PA thì gần ai";
+        m["Which legend he resembles"] = "Giống huyền thoại nào";
+        m["Recruitment filters"] = "Bộ lọc chuyển nhượng";
+        m["Target analysis"] = "Phân tích mục tiêu";
+        m["Ranked recruitment targets"] = "Danh sách mục tiêu chuyển nhượng";
+        m["Side-by-side matrix"] = "Bảng so sánh chi tiết";
+        m["Registration Simulator"] = "Giả lập đăng ký đội hình";
+        m["Compliance Traffic Lights"] = "Đèn tín hiệu tuân thủ luật";
+        m["Staff Allowance & Roles"] = "Định mức & Chức danh";
+        m["Scouting Knowledge Coverage"] = "Phạm vi hiểu biết tuyển trạch";
+        m["Replacement Market Finder"] = "Tìm ứng viên thay thế";
+        m["Intake Calendar"] = "Lịch lứa trẻ";
+        m["Regen Diff & Wonderkid Prospect Radar"] = "So sánh Regen & Radar Thần đồng";
+        m["Pre-Intake Youth Candidates"] = "Ứng viên trước ngày tuyển";
+        m["Club Youth Regens (Double-click / Enter to open)"] = "Regen trẻ tại CLB (Nhấp đúp / Enter để mở)";
     }
 }

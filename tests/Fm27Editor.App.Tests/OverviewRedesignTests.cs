@@ -119,4 +119,39 @@ public class OverviewRedesignTests
             finally { host.Close(); main.Close(); AvaloniaTestThread.RunJobs(); }
         });
     }
+
+    [Fact]
+    public void ClassifyHighlight_identifies_key_highest_both_and_regular_attributes()
+    {
+        var primary = new HashSet<PlayerAttribute> { PlayerAttribute.Passing, PlayerAttribute.Composure };
+
+        Assert.Equal(MainWindow.HighlightTag.KeyAndHighest, MainWindow.ClassifyHighlight(PlayerAttribute.Composure, 18, 18, primary));
+        Assert.Equal(MainWindow.HighlightTag.Highest, MainWindow.ClassifyHighlight(PlayerAttribute.Bravery, 18, 18, primary));
+        Assert.Equal(MainWindow.HighlightTag.Key, MainWindow.ClassifyHighlight(PlayerAttribute.Passing, 16, 18, primary));
+        Assert.Equal(MainWindow.HighlightTag.None, MainWindow.ClassifyHighlight(PlayerAttribute.Heading, 11, 18, primary));
+    }
+
+    [Fact]
+    public void OverviewHighlights_render_left_accent_lines_for_key_and_highest_attributes()
+    {
+        AvaloniaTestThread.Run(() =>
+        {
+            var world = new TestWorld();
+            var repo = new PlayerRepository(world.Memory, world.Profile, TestWorld.ModuleBase);
+            var player = repo.Reload(TestWorld.Mainoo)!;
+            var main = new MainWindow();
+            var build = typeof(MainWindow).GetMethod("ConceptPlayerOverview", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var overview = (Control)build.Invoke(main, [player, new PlayerDraft(player), (Action)(() => { })])!;
+            var host = new Window { Width = 1100, Height = 900, Content = new ScrollViewer { Content = overview } };
+            try
+            {
+                host.Show(); AvaloniaTestThread.RunJobs(); host.UpdateLayout();
+                var accentedRows = overview.GetVisualDescendants().OfType<Border>()
+                    .Where(b => b.BorderThickness == new Thickness(3, 0, 0, 0) && b.BorderBrush != Avalonia.Media.Brushes.Transparent)
+                    .ToArray();
+                Assert.NotEmpty(accentedRows);
+            }
+            finally { host.Close(); main.Close(); AvaloniaTestThread.RunJobs(); }
+        });
+    }
 }

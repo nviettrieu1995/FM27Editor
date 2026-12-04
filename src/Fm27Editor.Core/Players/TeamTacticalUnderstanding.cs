@@ -51,7 +51,21 @@ public sealed class TeamTacticalUnderstanding(IProcessMemory memory, OffsetProfi
     }
 
     /// <summary>One option list per tactic slot; null when the team has no human manager's tactics (unknown, not empty).</summary>
-    public IReadOnlyList<int[]>? TacticOptions(ulong team)
+    public IReadOnlyList<int[]>? TacticOptions(ulong team) =>
+        TacticHolder(team) is { } h && profile.TeamTactics is { } o ? Options(h, o) : null;
+
+    /// <summary>Addresses of the human manager's tactic objects for this team (slot order); null when unknown.</summary>
+    public IReadOnlyList<ulong>? TacticAddresses(ulong team)
+    {
+        if (TacticHolder(team) is not { } holder || profile.TeamTactics is not { } o) return null;
+        ulong begin = memory.ReadUInt64(holder + (ulong)o.Tactics), end = memory.ReadUInt64(holder + (ulong)o.Tactics + 8);
+        if (begin == 0 || end <= begin || (end - begin) % 8 != 0) return null;
+        var list = new List<ulong>();
+        for (ulong at = begin; at < end && list.Count < MaxTactics; at += 8) list.Add(memory.ReadUInt64(at));
+        return list;
+    }
+
+    ulong? TacticHolder(ulong team)
     {
         if (team == 0 || profile.TeamTactics is not { } o) return null;
         Span<byte> b = stackalloc byte[8];
@@ -73,7 +87,7 @@ public sealed class TeamTacticalUnderstanding(IProcessMemory memory, OffsetProfi
             {
                 if (o.TreeIsNil is { } isNil && memory.Read(node + (ulong)isNil, 1)[0] != 0) break;
                 int key = BitConverter.ToInt32(memory.Read(node + (ulong)o.TreeKey, 4));
-                if (key == id) return Options(node + (ulong)o.TreeValue, o);
+                if (key == id) return node + (ulong)o.TreeValue;
                 node = memory.ReadUInt64(node + (key < id ? (ulong)o.TreeRight : 0UL));
             }
         }

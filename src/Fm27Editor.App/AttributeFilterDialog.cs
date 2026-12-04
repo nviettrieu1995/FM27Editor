@@ -298,7 +298,11 @@ public sealed class AttributeFilterDialog : Window
         var card = new Border { Background = UiKit.SurfaceInput, BorderBrush = UiKit.BorderControl, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Child = grid };
         var row = new RelationRow { Card = card, Kind = kind, Target = target, Min = min, Max = max };
         kind.SelectionChanged += (_, _) => { row.TargetAddress = 0; row.TargetName = ""; target.Content = Loc.S("Choose…"); target.IsVisible = TypeOf(row) is { Target: not RelationTargetKind.None }; };
-        target.Click += async (_, _) => await PickRelationTarget(row);
+        target.Click += async (_, _) =>
+        {
+            try { await PickRelationTarget(row); }
+            catch (Exception ex) { summaryText.Text = UserMessage.For(ex); }
+        };
         remove.Click += (_, _) => { relationRows.Remove(row); relationStack.Children.Remove(card); };
         relationRows.Add(row);
         relationStack.Children.Add(card);
@@ -1689,7 +1693,11 @@ public sealed class AttributeFilterDialog : Window
             if (!updatingControls) UpdateSummary();
         };
         teamRow.Children.Add(teamClear);
-        teamPickButton.Click += async (_, _) => await PickTeamClub();
+        teamPickButton.Click += async (_, _) =>
+        {
+            try { await PickTeamClub(); }
+            catch (Exception ex) { summaryText.Text = UserMessage.For(ex); }
+        };
 
         var contract = new StackPanel { Spacing = 6, Margin = new Thickness(12, 10) };
         contract.Children.Add(LabeledCombo("Contract", contractStatusCombo));

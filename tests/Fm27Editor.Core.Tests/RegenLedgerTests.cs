@@ -150,11 +150,11 @@ public class RegenLedgerTests
 
         Assert.Equal(RegenReconcileAction.AlreadyApplied, afterCrash.Action);
         Assert.Equal(RegenLedgerState.Applied, afterCrash.Entry.State);
-        Assert.Equal(1, ledger.Entries.Count);
+        Assert.Single(ledger.Entries);
 
         var secondLook = ledger.Reconcile(Save, Branch, "P200", Feature, readback: 144);
         Assert.Equal(RegenReconcileAction.AlreadyApplied, secondLook.Action);
-        Assert.Equal(1, ledger.Entries.Count);
+        Assert.Single(ledger.Entries);
     }
 
     [Fact]
@@ -198,7 +198,7 @@ public class RegenLedgerTests
         var verified = ledger.MarkVerified(Save, Branch, "P200", Feature);
 
         Assert.Equal(RegenLedgerState.Verified, verified.State);
-        Assert.True(verified.VerifiedAt is not null);
+        Assert.NotNull(verified.VerifiedAt);
     }
 
     [Fact]

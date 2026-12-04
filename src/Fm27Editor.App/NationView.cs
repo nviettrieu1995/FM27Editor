@@ -111,7 +111,7 @@ internal sealed class NationScreen(IScreenHost host)
     }
 
     protected override bool Matches(NationRow row, string q) =>
-        Fold(row.Name).Contains(q, StringComparison.Ordinal) || (row.Id?.ToString(Inv).Contains(q, StringComparison.Ordinal) ?? false);
+        Fold(row.Name ?? "").Contains(q, StringComparison.Ordinal) || (row.Id?.ToString(Inv).Contains(q, StringComparison.Ordinal) ?? false);
 
     protected override NationRecord RecordOf(NationRow row) => row.Nation;
     protected override ulong AddressOf(NationRecord record) => record.Address;
@@ -167,7 +167,8 @@ internal sealed class NationScreen(IScreenHost host)
         {
             if (f is NationField.AllowMultipleAssistantManagers or NationField.DoesNotAllowDualNationality)
             {
-                var check = new CheckBox { IsChecked = (draft.Fields.TryGetValue(f, out var d) ? long.Parse(d) : original) != 0 };
+                long current = draft.Fields.TryGetValue(f, out var d) && long.TryParse(d, NumberStyles.Integer, Inv, out var parsed) ? parsed : original;
+                var check = new CheckBox { IsChecked = current != 0 };
                 check.IsCheckedChanged += (_, _) =>
                 {
                     long value = check.IsChecked == true ? 1 : 0;
@@ -191,7 +192,8 @@ internal sealed class NationScreen(IScreenHost host)
                     _ => [1, 2],
                 };
                 var combo = new ComboBox { ItemsSource = codes.Select(name).ToArray(), MinWidth = 148 };
-                combo.SelectedItem = name(draft.Fields.TryGetValue(f, out var d) ? long.Parse(d) : original);
+                long current = draft.Fields.TryGetValue(f, out var d) && long.TryParse(d, NumberStyles.Integer, Inv, out var parsed) ? parsed : original;
+                combo.SelectedItem = name(current);
                 combo.SelectionChanged += (_, _) =>
                 {
                     if (combo.SelectedIndex < 0 || combo.SelectedIndex >= codes.Length) return;
@@ -225,10 +227,32 @@ internal sealed class NationScreen(IScreenHost host)
         continentNow = links.ContinentPointer(n.Address);
         continents = links.Continents(nations);
         var locationItems = new List<(string Label, Control Control)>();
-        if (links.Capital(n.Address) is { } capital)
-            locationItems.Add((Loc.S("Capital"), new TextBlock { Text = capital.Name, FontSize = 13, FontWeight = FontWeight.Medium, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center }));
-        if (links.Stadium(n.Address) is { } stadium)
-            locationItems.Add((Loc.S("Stadium"), new TextBlock { Text = stadium.DisplayName, FontSize = 13, FontWeight = FontWeight.Medium, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center }));
+        if (links.Capital(n.Address) is { } capital && !string.IsNullOrWhiteSpace(capital.Name))
+        {
+            Control capitalControl;
+            if (capital.Address != 0)
+            {
+                var link = UiKit.MetaLinkButton(capital.Name, highlight: true);
+                link.Click += (_, _) => Host.OpenCity(capital.Address);
+                capitalControl = link;
+            }
+            else
+                capitalControl = new TextBlock { Text = capital.Name, FontSize = 13, FontWeight = FontWeight.Medium, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center };
+            locationItems.Add((Loc.S("Capital"), capitalControl));
+        }
+        if (links.Stadium(n.Address) is { } stadium && !string.IsNullOrWhiteSpace(stadium.DisplayName))
+        {
+            Control stadiumControl;
+            if (stadium.Address != 0)
+            {
+                var link = UiKit.MetaLinkButton(stadium.DisplayName, highlight: true);
+                link.Click += (_, _) => Host.OpenStadium(stadium.Address);
+                stadiumControl = link;
+            }
+            else
+                stadiumControl = new TextBlock { Text = stadium.DisplayName, FontSize = 13, FontWeight = FontWeight.Medium, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center };
+            locationItems.Add((Loc.S("Stadium"), stadiumControl));
+        }
         if (continents.Any(c => c.Address == continentNow))
         {
             var combo = new ComboBox { ItemsSource = continents.Select(c => c.Name).ToArray(), MinWidth = 152 };
@@ -272,6 +296,13 @@ internal sealed class NationScreen(IScreenHost host)
             var rows = Enumerable.Range(0, coefficients.Count)
                 .Select(i => (labels[i], (Control)new TextBlock { Text = coefficients[i].ToString("0.###", Inv), FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center }));
             team[0].Children.Add(RowsCard("Euro Coefficients", rows));
+        }
+        if (team[0].Children.Count == 0 && team[1].Children.Count == 0)
+        {
+            pages[1].Children.Clear();
+            pages[1].Children.Add(ScreenLayout.Empty(
+                Loc.T("No national team data", "Chưa có dữ liệu đội tuyển"),
+                Loc.T("No national team or coefficient data was found for this nation.", "Không tìm thấy dữ liệu đội tuyển hoặc hệ số cho quốc gia này.")));
         }
 
         string[] tabNames = ["Information", "National Teams", "Squads", "Kits and Colours", "Relationships", "Transfer Preferences", "Staff"];
@@ -338,6 +369,10 @@ internal sealed class NationScreen(IScreenHost host)
         }
         var kits = session.NationKits.Read(n.Address);
         if (kits.Count > 0) page.Children.Add(Host.BuildKits(n.Address, kits, changed));
+        if (page.Children.Count == 0)
+            page.Children.Add(ScreenLayout.Empty(
+                Loc.T("No kits or colours", "Chưa có áo đấu hoặc màu sắc"),
+                Loc.T("This nation has no readable kit or colour records in memory.", "Quốc gia này không có dữ liệu áo đấu hoặc màu sắc trong bộ nhớ.")));
     }
 
     // Squads
@@ -345,7 +380,13 @@ internal sealed class NationScreen(IScreenHost host)
     {
         var session = Host.Backend.Session;
         var squads = session.NationSquads.ReadNation(n.Address);
-        if (squads.Count == 0) return;
+        if (squads.Count == 0)
+        {
+            page.Children.Add(ScreenLayout.Empty(
+                Loc.T("No national squads", "Chưa có đội hình ĐTQG"),
+                Loc.T("No national team squad was found for this nation.", "Không tìm thấy đội hình đội tuyển nào cho quốc gia này.")));
+            return;
+        }
         int chosen = Math.Clamp(squadTeam.GetValueOrDefault(n.Address), 0, squads.Count - 1);
         var picker = new ComboBox
         {
@@ -362,7 +403,7 @@ internal sealed class NationScreen(IScreenHost host)
         ulong teamAddress = squads[chosen].Team.Address;
         IReadOnlyList<PlayerRecord> GetSquad()
         {
-            var list = session.NationSquads.Read(teamAddress);
+            var list = session.NationSquads.Read(teamAddress) ?? [];
             if (session.ReadGameDate() is { } today) foreach (var p in list) p.GameDate = today;
             return list;
         }
@@ -375,8 +416,20 @@ internal sealed class NationScreen(IScreenHost host)
         var session = Host.Backend.Session;
         IReadOnlyList<Fm27Editor.Core.Nations.NationStaffRow> staff;
         try { staff = session.NationStaff.ReadDetails(n.Address); }
-        catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); return; }
-        if (staff.Count == 0) return;
+        catch (Exception ex)
+        {
+            string message = UserMessage.For(ex);
+            Host.SetStatus(message);
+            page.Children.Add(ScreenLayout.Empty(Loc.T("Staff unavailable", "Không đọc được nhân sự"), message));
+            return;
+        }
+        if (staff.Count == 0)
+        {
+            page.Children.Add(ScreenLayout.Empty(
+                Loc.T("No national staff", "Chưa có nhân sự ĐTQG"),
+                Loc.T("No national team staff appointments were found for this nation.", "Không tìm thấy nhân sự đội tuyển nào cho quốc gia này.")));
+            return;
+        }
         var scope = new NationStaffScope(session);
         var today = session.ReadGameDate();
         var lines = staff.Select(s => new StaffListRow(s.Staff, s.JobName, n.DisplayName + s.TeamSuffix, s.Staff.Nationality?.DisplayName ?? "",
@@ -408,7 +461,13 @@ internal sealed class NationScreen(IScreenHost host)
     void RivalNations(NationRecord n, NationDraft draft, Action changed, NationRecord[] nations, Panel page)
     {
         var rivals = Host.Backend.Session.NationRivalries.Read(n, nations);
-        if (rivals.Count == 0) return;
+        if (rivals.Count == 0)
+        {
+            page.Children.Add(ScreenLayout.Empty(
+                Loc.T("No rival nations", "Chưa có quốc gia đối thủ"),
+                Loc.T("This nation has no recorded international rivalries.", "Quốc gia này chưa có dữ liệu đối thủ truyền kiếp.")));
+            return;
+        }
         var rows = new List<(string Label, Control Control)>();
         foreach (var rival in rivals)
         {
@@ -642,7 +701,7 @@ internal sealed class NationScreen(IScreenHost host)
                 var pendingTarget = draft.AgreementTargets.GetValueOrDefault(row.Address);
                 var chosenKind = pendingTarget.Row is null ? row.Kind : pendingTarget.Kind;
                 ulong chosenTarget = pendingTarget.Row is null ? row.Target : pendingTarget.Target;
-                var typeBox = new ComboBox { ItemsSource = types, SelectedItem = types.First(x => x.Kind == chosenKind), MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Stretch };
+                var typeBox = new ComboBox { ItemsSource = types, SelectedItem = types.FirstOrDefault(x => x.Kind == chosenKind) ?? types.FirstOrDefault(), MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Stretch };
                 var targetBox = new ComboBox { MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Stretch };
                 IReadOnlyList<AgreementTargetOption> Choices(AgreementKind kind)
                 {
@@ -715,7 +774,7 @@ internal sealed class NationScreen(IScreenHost host)
                     int index = list.RowDefinitions.Count;
                     list.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
                     var kinds = TypeOptions(regionOptions.Length > 0, addition.Kind);
-                    var type = new ComboBox { ItemsSource = kinds, SelectedItem = kinds.First(x => x.Kind == addition.Kind), MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Stretch };
+                    var type = new ComboBox { ItemsSource = kinds, SelectedItem = kinds.FirstOrDefault(x => x.Kind == addition.Kind) ?? kinds.FirstOrDefault(), MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Stretch };
                     var target = new ComboBox { MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Stretch };
                     void SelectTargets(AgreementKind kind, ulong selected)
                     {
@@ -906,7 +965,8 @@ internal sealed class NationScreen(IScreenHost host)
                 agreements.Remove(n.Address, current);
             }
 
-            foreach (var (f, value) in fieldValues) fieldAccess.Set(n.Address, f, before[f], value);
+            foreach (var (f, value) in fieldValues)
+                if (before.TryGetValue(f, out long beforeVal)) fieldAccess.Set(n.Address, f, beforeVal, value);
             foreach (var (rival, value) in rivals) session.NationRivalries.SetValue(rival, value);
             foreach (var p in preferences)
             {
@@ -941,7 +1001,7 @@ internal sealed class NationScreen(IScreenHost host)
                     ulong team = rows.Count > 0 ? rows[0].Team : session.NationPreferences.TargetFor(n);
                     ulong target = rows.Count > 0 ? rows[0].TargetTeam
                         : continentsVector ? (continentList.Count > 0 ? continentList[0].Address : 0)
-                        : session.NationPreferences.TargetFor(session.Nations.LoadAll().First(x => x.Address != n.Address));
+                        : (session.Nations.LoadAll().FirstOrDefault(x => x.Address != n.Address) is { } otherNation ? session.NationPreferences.TargetFor(otherNation) : 0);
                     if (target != 0)
                         for (int i = 0; i < added; i++)
                         {
@@ -954,9 +1014,9 @@ internal sealed class NationScreen(IScreenHost host)
                         }
                 }
             }
-            if (draft.Continent is { } chosenContinent)
+            if (draft.Continent is { } chosenContinent && continentList.FirstOrDefault(c => c.Address == chosenContinent) is { } targetContinent)
                 using (Fm27Editor.Core.History.ChangeContext.Describe("Continent"))
-                    session.NationLinks.SetContinent(n, continentBefore, continentList.First(c => c.Address == chosenContinent));
+                    session.NationLinks.SetContinent(n, continentBefore, targetContinent);
             var teamReader = session.NationTeams;
             using (Fm27Editor.Core.History.ChangeContext.Describe("Team Reputation"))
                 foreach (var team in teamReader.Read(n.Address).Where(t => teamValues.ContainsKey(t.Address))) teamReader.SetReputation(team, teamValues[team.Address]);

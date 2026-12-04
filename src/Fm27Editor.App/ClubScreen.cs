@@ -31,6 +31,7 @@ internal interface IClubPanels
     void SaveFailed(ClubEntry club, Exception error);
     ulong TeamOf(ClubEntry club);
     bool IsValid(ulong clubAddress);
+    void MassEditClubs(IReadOnlyList<ClubEntry> clubs) { }
 }
 
 /// <summary>Clubs: the list with balance and reputation, and a tab per club with sections down its left.</summary>
@@ -95,6 +96,58 @@ internal class ClubScreen(IScreenHost host, IClubPanels panels)
     public void ClearDrafts() => Drafts.Clear();
 
     protected override bool HasRail => true;
+
+    protected override IEnumerable<(string Label, Action<IReadOnlyList<ClubEntry>> Run)> ContextActions()
+    {
+        if (Host.Backend.SaveChanged) yield break;
+        bool writable = Host.Backend.State.Status == ConnectionStatus.Connected && Host.Backend.Session.CanWrite;
+        if (writable && Host.Backend.Freezer is { } freezer)
+        {
+            yield return (Loc.T("Freeze Balance (Fixed)", "Đóng băng số dư (Cố định)"), targets => BulkClubFreeze("Freeze Balance (Fixed)", targets, club =>
+            {
+                freezer.SetClub(club, FreezeMode.Fixed);
+                return true;
+            }));
+            yield return (Loc.T("Freeze Balance (Floor)", "Đóng băng số dư (Chống giảm)"), targets => BulkClubFreeze("Freeze Balance (Floor)", targets, club =>
+            {
+                freezer.SetClub(club, FreezeMode.AllowIncrease);
+                return true;
+            }));
+            yield return (Loc.T("Unfreeze Balance", "Bỏ đóng băng số dư"), targets => BulkClubFreeze("Unfreeze Balance", targets, club =>
+            {
+                if (club.Id is not > 0 || !freezer.Clubs.Any(fc => fc.Id == club.Id.Value)) return false;
+                freezer.RemoveClub(club.Id.Value);
+                return true;
+            }));
+        }
+        yield return ("Mass Edit…", targets => panels.MassEditClubs(targets));
+    }
+
+    void BulkClubFreeze(string label, IReadOnlyList<ClubEntry> targets, Func<ClubEntry, bool> op)
+    {
+        int changed = 0, unchanged = 0;
+        var failed = new List<string>();
+        string title = Loc.S(label);
+        using (Host.Backend.Edits.Group("Clubs", Loc.S("Bulk Edit"), title))
+        {
+            foreach (var club in targets.DistinctBy(c => c.Address))
+            {
+                try
+                {
+                    bool did = false;
+                    Host.Backend.Edits.Execute(() => did = op(club));
+                    if (did) changed++;
+                    else unchanged++;
+                }
+                catch (Exception ex) { failed.Add($"{club.DisplayName}: {UserMessage.For(ex)}"); }
+            }
+        }
+        Host.SetStatus(failed.Count > 0
+            ? Loc.F("{0}: {1:N0} ok, {2:N0} failed ({3})", title, changed, failed.Count, string.Join("; ", failed.Take(3)))
+            : changed == 0
+                ? Loc.F("Nothing changed ({0:N0} checked)", unchanged)
+                : Loc.F("{0}: applied to {1:N0} club(s)", title, changed));
+    }
 
     protected override void ConfigureColumns(DataGrid grid)
     {

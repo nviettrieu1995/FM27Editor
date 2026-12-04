@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         PlayerRecord? other = null;
         var otherFrom = new TextBlock { Text = Loc.S("None"), Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center };
         var swap = new Button { Content = Loc.S("Swap Call-Up"), IsEnabled = false, Classes = { "accent" } };
-        var others = rows.OfType<PlayerRecord>().ToList();
+        var others = Players();
         PlayerRecord? Other() => other;
         void RefreshState()
         {
@@ -39,14 +39,18 @@ public sealed partial class MainWindow
 
         pick.Click += async (_, _) =>
         {
-            var choices = others.Where(p => p.Address != player.Address
-                && p.Gender != Fm27Editor.Core.Offsets.Gender.Women && p.Club?.Gender != Fm27Editor.Core.Offsets.Gender.Women)
-                .Select(p => new RelationTarget($"{p.DisplayName} ({p.ClubName})", p.Address)).ToList();
-            var chosen = await PickerDialog.Show<RelationTarget>(this, Loc.S("Choose player to swap with"), q => choices.Where(t => PickerSearch.Hit(q, t.Label)).Select(t => (t.Label, t)).ToList());
-            if (chosen is null) return;
-            other = others.FirstOrDefault(p => p.Address == chosen.Address);
-            pick.Content = chosen.Label;
-            RefreshState();
+            try
+            {
+                var choices = others.Where(p => p.Address != player.Address
+                    && p.Gender != Fm27Editor.Core.Offsets.Gender.Women && p.Club?.Gender != Fm27Editor.Core.Offsets.Gender.Women)
+                    .Select(p => new RelationTarget($"{p.DisplayName} ({p.ClubName})", p.Address)).ToList();
+                var chosen = await PickerDialog.Show<RelationTarget>(this, Loc.S("Choose player to swap with"), q => choices.Where(t => PickerSearch.Hit(q, t.Label)).Select(t => (t.Label, t)).ToList());
+                if (chosen is null) return;
+                other = others.FirstOrDefault(p => p.Address == chosen.Address);
+                pick.Content = chosen.Label;
+                RefreshState();
+            }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
         swap.Click += (_, _) =>
         {

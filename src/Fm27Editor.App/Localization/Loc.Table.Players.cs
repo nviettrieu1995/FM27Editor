@@ -626,5 +626,28 @@ public static partial class Loc
         m["Business"] = "Kinh doanh";
         m["Interference"] = "Sự can thiệp";
         m["Resources"] = "Nguồn lực";
+
+        // Player workspace groups, tabs, and card headings (live switching via Loc.S / Loc.Bind)
+        m["Analysis & Scouting"] = "Phân tích";
+        m["Advanced"] = "Quản lý nâng cao";
+        m["Abilities & Attributes"] = "Năng lực & Chỉ số";
+        m["Preferred moves"] = "Thói quen thi đấu";
+        m["Match status"] = "Tình trạng thi đấu";
+        m["Profile & Relationships"] = "Hồ sơ & Quan hệ";
+        m["Contract & Transfers"] = "Hợp đồng & Chuyển nhượng";
+        m["Attributes"] = "Chỉ số";
+        m["Hidden attributes & Personality"] = "Chỉ số ẩn & Tính cách";
+        m["Positions & Roles"] = "Vị trí & Vai trò";
+        m["Personal"] = "Cá nhân";
+        m["Nationality & Registration"] = "Quốc tịch & Đăng ký";
+        m["Career"] = "Sự nghiệp";
+        m["Move club"] = "Chuyển CLB";
+        m["Agreed future transfer"] = "Chuyển nhượng đã chốt";
+        m["Transfer offers"] = "Đề nghị chuyển nhượng";
+        m["Swap player"] = "Đổi cầu thủ";
+        m["Key attributes"] = "Chỉ số nổi bật";
+        m["Identity"] = "Lý lịch";
+        m["Character & build"] = "Tính cách & thể hình";
+        m["How it works and the attributes"] = "Cách vận hành và bộ chỉ số";
     }
 }

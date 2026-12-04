@@ -26,7 +26,6 @@ public class ClubDebtClearTests
         TestWorld.Set64(club, 0, TestWorld.ModuleBase + profile.Club!.ClubVtableRva);
         TestWorld.Set64(club, 0x100, Holder);
         var holder = memory.Map(Holder, 0x70);
-        ulong vector = Holder + 0x50;
         TestWorld.Set64(holder, 0x50, List);
         TestWorld.Set64(holder, 0x58, List + (ulong)Rows.Length * 8);
         TestWorld.Set64(holder, 0x60 - 0x50 + 0x50, List + (ulong)Rows.Length * 8);

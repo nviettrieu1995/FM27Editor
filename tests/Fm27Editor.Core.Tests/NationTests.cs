@@ -238,7 +238,7 @@ public class NationTests
     public void RegionOf_and_NationSearch_filter_by_region_continent_and_fields()
     {
         var profile = Fm27Editor.Core.Game.GameSession.BuiltInProfiles().First(p =>
-            p.AgreementRegionVtable is not null && p.Nation?.Continent is not null && p.Nation.Teams is not null && p.CareerPlans is not null && p.Nation!.Fields.Count > 0);
+            p.AgreementRegionVtable is not null && p.Nation is { Continent: not null, Teams: not null, Fields.Count: > 0 } && p.CareerPlans is not null);
         var memory = new FakeMemory();
         var agreements = new NationAgreements(memory, profile, TestWorld.ModuleBase);
         var links = new NationLinks(memory, profile, TestWorld.ModuleBase);
@@ -295,10 +295,10 @@ public class NationTests
         var nigeriaRec = new NationRecord(ngAddr, 38, "Nigeria", "NGA");
         var all = new[] { vietnamRec, nigeriaRec };
 
-        Assert.Equal([vietnamRec], NationSearch.Filter(all, new NationSearchCriteria { RegionAddress = seAsia }, fields, links, agreements));
-        Assert.Equal([nigeriaRec], NationSearch.Filter(all, new NationSearchCriteria { ContinentAddress = europe }, fields, links, agreements));
-        Assert.Equal([nigeriaRec], NationSearch.Filter(all, new NationSearchCriteria { RegionAddress = westAfrica }, fields, links, agreements));
-        Assert.Equal([nigeriaRec], NationSearch.Filter(all, new NationSearchCriteria
+        Assert.Equal(vietnamRec, Assert.Single(NationSearch.Filter(all, new NationSearchCriteria { RegionAddress = seAsia }, fields, links, agreements)));
+        Assert.Equal(nigeriaRec, Assert.Single(NationSearch.Filter(all, new NationSearchCriteria { ContinentAddress = europe }, fields, links, agreements)));
+        Assert.Equal(nigeriaRec, Assert.Single(NationSearch.Filter(all, new NationSearchCriteria { RegionAddress = westAfrica }, fields, links, agreements)));
+        Assert.Equal(nigeriaRec, Assert.Single(NationSearch.Filter(all, new NationSearchCriteria
         {
             Name = "nga",
             Ranges = new Dictionary<NationField, (long? Min, long? Max)>
@@ -306,6 +306,6 @@ public class NationTests
                 [NationField.Development] = (3, 3),
                 [NationField.EconomicFactor] = (12, 16),
             },
-        }, fields, links, agreements));
+        }, fields, links, agreements)));
     }
 }

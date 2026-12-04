@@ -60,7 +60,7 @@ internal sealed partial class MassEditWindow
                 }
                 case Kind.PlayerDetail when row.Index == DetailAge:
                 {
-                    var today = session.ReadGameDate() ?? throw new InvalidOperationException(Loc.S("The in-game date could not be read"));
+                    if (session.ReadGameDate() is not { } today) { rows.Add(MassRow.Refused(Loc.S("(every target)"), row.Label, Loc.S("The in-game date could not be read"))); break; }
                     foreach (var p in players)
                     {
                         if (p.DateOfBirth is not { } born) continue;

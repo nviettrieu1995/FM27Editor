@@ -41,6 +41,12 @@ internal static class ScreenLayout
         if (!string.IsNullOrWhiteSpace(detail)) panel.Children.Add(new TextBlock { Text = Loc.S(detail), FontSize = 12, Foreground = UiKit.TextMuted, TextWrapping = TextWrapping.Wrap });
         return panel;
     }
+    public static Control HeadingBound(string titleKey)
+    {
+        var panel = new StackPanel { Spacing = 4, Margin = new Thickness(0, 2, 0, 14) };
+        panel.Children.Add(Loc.BindText(new TextBlock { FontSize = 19, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, TextWrapping = TextWrapping.Wrap }, titleKey));
+        return panel;
+    }
     public static Control Empty(string title, string detail) => new Border
     {
         BorderBrush = UiKit.BorderSubtle, BorderThickness = new Thickness(1), Padding = new Thickness(20),

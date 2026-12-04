@@ -6,10 +6,31 @@ using Fm27Editor.Core.Settings;
 
 namespace Fm27Editor.App.Tests;
 
+[Collection("Theme")]
 public sealed class VietnameseUiTests : IDisposable
 {
-    public VietnameseUiTests() => LanguageSetting.Set(AppLanguage.Vietnamese);
-    public void Dispose() => LanguageSetting.Set(AppLanguage.English);
+    readonly string langFile = Path.Combine(Path.GetTempPath(), $"fm27-vi-lang-{Guid.NewGuid():N}.txt");
+    readonly string? prevOverride;
+
+    public VietnameseUiTests()
+    {
+        prevOverride = LanguageSetting.SettingPathOverride;
+        LanguageSetting.SettingPathOverride = langFile;
+        LanguageSetting.Set(AppLanguage.Vietnamese);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            LanguageSetting.Set(AppLanguage.English);
+        }
+        finally
+        {
+            LanguageSetting.SettingPathOverride = prevOverride;
+            if (File.Exists(langFile)) File.Delete(langFile);
+        }
+    }
 
     // Independently transcribed label records from the user's ViethoafullFM27.ltc:
     // byte offsets 7910, 7738, 6795, 6056, 8799, 8989, 29924 and 404957.

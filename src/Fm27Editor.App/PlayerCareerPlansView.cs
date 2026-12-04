@@ -70,19 +70,23 @@ public sealed partial class MainWindow
         // FMRTE's choice box is a search window here: one click opens the app's picker, not a long dropdown.
         itemButton.Click += async (_, _) =>
         {
-            if (e.ItemType.SelectedIndex < 0) return;
-            var type = CareerPlanLabels.ItemTypes[e.ItemType.SelectedIndex].Type;
-            var choices = catalogue.Where(c => c.Type == type).GroupBy(c => c.Address).Select(g => new CareerTarget(g.First())).ToList();
-            if (item is not null && item.Type == type && !choices.Any(c => c.Item.Address == item.Address)) choices.Add(new CareerTarget(item));
-            var title = Loc.F("Choose {0}", CareerPlanLabels.ItemTypes[e.ItemType.SelectedIndex].Name.ToLowerInvariant());
-            string? Short(CareerItem it) => it.Type switch
+            try
             {
-                CareerItemType.Club => clubCache?.FirstOrDefault(c => c.Address == it.Address)?.ShortName,
-                CareerItemType.Competition => competitionCache is not null && competitionCache.Values.FirstOrDefault(c => c.Address == it.Address) is { } comp ? comp.ShortName : null,
-                _ => null,
-            };
-            var chosen = await PickerDialog.Show(this, title, q => choices.Where(c => PickerSearch.Hit(q, c.Item.Name, Short(c.Item))).Select(c => (c.Item.Name, c)).ToList());
-            if (chosen is not null) SetTarget(chosen, true);
+                if (e.ItemType.SelectedIndex < 0) return;
+                var type = CareerPlanLabels.ItemTypes[e.ItemType.SelectedIndex].Type;
+                var choices = catalogue.Where(c => c.Type == type).GroupBy(c => c.Address).Select(g => new CareerTarget(g.First())).ToList();
+                if (item is not null && item.Type == type && !choices.Any(c => c.Item.Address == item.Address)) choices.Add(new CareerTarget(item));
+                var title = Loc.F("Choose {0}", CareerPlanLabels.ItemTypes[e.ItemType.SelectedIndex].Name.ToLowerInvariant());
+                string? Short(CareerItem it) => it.Type switch
+                {
+                    CareerItemType.Club => clubCache?.FirstOrDefault(c => c.Address == it.Address)?.ShortName,
+                    CareerItemType.Competition => competitionCache is not null && competitionCache.Values.FirstOrDefault(c => c.Address == it.Address) is { } comp ? comp.ShortName : null,
+                    _ => null,
+                };
+                var chosen = await PickerDialog.Show(this, title, q => choices.Where(c => PickerSearch.Hit(q, c.Item.Name, Short(c.Item))).Select(c => (c.Item.Name, c)).ToList());
+                if (chosen is not null) SetTarget(chosen, true);
+            }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
         if (item is not null) SetTarget(new CareerTarget(item), false);
         e.ItemType.SelectionChanged += (_, _) => SetTarget(null, true);
@@ -165,11 +169,11 @@ public sealed partial class MainWindow
                     // Removing and adding move the list, so it is read again before each one.
                     foreach (var address in gone)
                     {
-                        var now = session.CareerPlans.Read(player) ?? throw new StaleObjectException("The player's career plans could not be read");
-                        session.CareerPlanWriter.Remove(player, now, now.FirstOrDefault(p => p.Address == address) ?? throw new StaleObjectException("The plan is no longer in the list"));
+                        var now = session.CareerPlans.Read(player) ?? throw new StaleObjectException(Loc.S("The player's career plans could not be read"));
+                        session.CareerPlanWriter.Remove(player, now, now.FirstOrDefault(p => p.Address == address) ?? throw new StaleObjectException(Loc.S("The plan is no longer in the list")));
                     }
                     foreach (var fields in fresh)
-                        session.AddCareerPlan(player, session.CareerPlans.Read(player) ?? throw new StaleObjectException("The player's career plans could not be read"), fields);
+                        session.AddCareerPlan(player, session.CareerPlans.Read(player) ?? throw new StaleObjectException(Loc.S("The player's career plans could not be read")), fields);
                 });
                 rerender();
                 status.Text = Loc.S("Saved career plans. Continue in FM to see updates.");

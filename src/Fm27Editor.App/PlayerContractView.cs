@@ -83,8 +83,8 @@ public sealed partial class MainWindow
             if (save is not null) save.IsEnabled = draft.Changes.Count > 0;
             status.Text = draft.Changes.Count > 0 ? Loc.F("{0} unsaved contract change(s)", draft.Changes.Count) : "";
             // The contract tab has no Save of its own (the shell's Save writes it), so it stars itself.
-            if (draft.Changes.Count > 0) SetActiveTabDirty(true);
             MarkSection(player, "Contract", draft.Changes.Count > 0);
+            SetActiveTabDirty(draft.Changes.Count > 0 || HasPendingEntityDirty("player"));
         }
         Control Text(string key, string original, double width = 140)
         {
@@ -136,7 +136,6 @@ public sealed partial class MainWindow
 
         // Two columns of label + value using reusable OOP TwoColumnFormBuilder.
         var form = new UiKit.TwoColumnFormBuilder();
-        static TextBlock Unknown() => new() { Text = Loc.S("Unknown"), FontSize = 13, Foreground = Brush("#94A3B8"), VerticalAlignment = VerticalAlignment.Center };
         form.AddRow(0, "Type", s.Type is { } t ? Choice("Type", t, ContractLabels.Of, Enum.GetValues<ContractType>()) : null);
         form.AddRow(0, "Started", s.Started is not null || backend.Session.Profile.Contract?.Started is not null ? DateText("Started", D(s.Started)) : null);
         form.AddRow(0, "Signed", DateText("Signed", D(s.Signed)));
@@ -267,24 +266,36 @@ public sealed partial class MainWindow
             return host;
         }
         // Load Game has prepared the shared clause index. Read this player's current clause records here.
+        var session = backend.Session;
+        var data = backend.Data;
+        int currentGeneration = generation;
+        var players = Players();
+        var competitionsSnapshot = competitionCache;
         _ = Task.Run(() =>
         {
-            var players = Players();
-            var competitions = competitionCache ??= backend.Session.LoadCompetitions(players);
-            var scan = backend.Session.Profile.Club?.TransferClauses?.Scan == true;
+            var competitions = competitionsSnapshot ?? session.LoadCompetitions(players);
+            var scan = session.Profile.Club?.TransferClauses?.Scan == true;
             var clauses = (scan
-                ? backend.Session.ReadAllTransferClauses(competitions)
-                : backend.Session.ReadTransferClauses(club.Address, competitions)).Where(c => c.PlayerId == id).ToList();
-            draft.TransferClauses = clauses;
-            return clauses;
+                ? session.ReadAllTransferClauses(competitions)
+                : session.ReadTransferClauses(club.Address, competitions)).Where(c => c.PlayerId == id).ToList();
+            return (competitions, clauses);
         }).ContinueWith(task => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
+            if (generation != currentGeneration || !ReferenceEquals(backend.Data, data)
+                || backend.State.Status != ConnectionStatus.Connected)
+                return;
             if (task.IsFaulted)
             {
-                reading.Text = UserMessage.For(task.Exception!.GetBaseException());
+                if (selected is null || selected.Address == player.Address)
+                    reading.Text = UserMessage.For(task.Exception!.GetBaseException());
                 return;
             }
-            if (Build(task.Result) is { } card) host.Content = card; else host.IsVisible = false;
+            if (task.IsCanceled) return;
+            var (competitions, clauses) = task.Result;
+            competitionCache ??= competitions;
+            draft.TransferClauses = clauses;
+            if (selected is { } current && current.Address != player.Address) return;
+            if (Build(clauses) is { } card) host.Content = card; else host.IsVisible = false;
         }));
         return host;
 
@@ -845,17 +856,21 @@ public sealed partial class MainWindow
         }
         target.Click += async (_, _) =>
         {
-            if (player.Gender == Fm27Editor.Core.Offsets.Gender.Women || player.Club?.Gender == Fm27Editor.Core.Offsets.Gender.Women) return;
-            var clubs = all.Where(c => c.FirstTeam is not null && c.Address != player.Club?.Address && c.Gender != Fm27Editor.Core.Offsets.Gender.Women)
-                .OrderBy(c => c.DisplayName).Select(c => new ClubOption(c)).ToList();
-            var chosen = await PickerDialog.Show<ClubOption>(this, Loc.S("Choose destination club"), q => clubs.Where(o => PickerSearch.Hit(q, o.Club.DisplayName, o.Club.ShortName, o.Club.Id)).Select(o => (o.Club.DisplayName, o)).ToList());
-            if (chosen is null) return;
-            var options = chosen.Club.Teams.OrderByDescending(t => t.IsFirstTeam).Select((t, i) => new TeamOption(t, i)).ToList();
-            chosenClub = chosen;   // set before the team list changes, so the selection event previews the right club
-            teamBox.ItemsSource = options;
-            teamBox.IsEnabled = options.Count > 1;
-            teamBox.SelectedItem = options.FirstOrDefault();
-            SelectTarget(chosen, options.FirstOrDefault());
+            try
+            {
+                if (player.Gender == Fm27Editor.Core.Offsets.Gender.Women || player.Club?.Gender == Fm27Editor.Core.Offsets.Gender.Women) return;
+                var clubs = all.Where(c => c.FirstTeam is not null && c.Address != player.Club?.Address && c.Gender != Fm27Editor.Core.Offsets.Gender.Women)
+                    .OrderBy(c => c.DisplayName).Select(c => new ClubOption(c)).ToList();
+                var chosen = await PickerDialog.Show<ClubOption>(this, Loc.S("Choose destination club"), q => clubs.Where(o => PickerSearch.Hit(q, o.Club.DisplayName, o.Club.ShortName, o.Club.Id)).Select(o => (o.Club.DisplayName, o)).ToList());
+                if (chosen is null) return;
+                var options = chosen.Club.Teams.OrderByDescending(t => t.IsFirstTeam).Select((t, i) => new TeamOption(t, i)).ToList();
+                chosenClub = chosen;   // set before the team list changes, so the selection event previews the right club
+                teamBox.ItemsSource = options;
+                teamBox.IsEnabled = options.Count > 1;
+                teamBox.SelectedItem = options.FirstOrDefault();
+                SelectTarget(chosen, options.FirstOrDefault());
+            }
+            catch (Exception ex) { warning.Text = UserMessage.For(ex); warning.IsVisible = true; }
         };
         teamBox.SelectionChanged += (_, _) =>
         {
@@ -904,80 +919,99 @@ public sealed partial class MainWindow
         ShowRows();
         apply.Click += async (_, _) =>
         {
-            // Tell the player what is missing in plain words before anything is written.
-            if (chosenClub is null)
+            try
             {
-                await NoticeDialog.Show(this, Loc.S("Where should the player go?"), Loc.S("Choose the club and team the player should join, then select the confirm button again."));
-                return;
-            }
-            if (chosenTeam is null)
-            {
-                await NoticeDialog.Show(this, Loc.S("Which team?"), Loc.S("This club has more than one team. Choose the team the player should join, then try again."));
-                return;
-            }
-            if (loanPlan is { } loan)
-            {
-                try
+                // Tell the player what is missing in plain words before anything is written.
+                if (chosenClub is null)
                 {
-                    backend.Edits.Execute("Player", player.DisplayName, "Page save", () => backend.Session.ApplyLoanCreate(loan));
+                    await NoticeDialog.Show(this, Loc.S("Where should the player go?"), Loc.S("Choose the club and team the player should join, then select the confirm button again."));
+                    return;
                 }
-                catch (Exception ex) { Invalidate(); status.Text = Loc.F("Loan stopped: {0}", UserMessage.For(ex)); return; }
-                clubCache = null; contractDrafts.Remove(player.Address);
-                selected = backend.Players.Reload(player.Address); if (selected is not null) ReplaceRow(selected);
-                RenderEditor();
-                status.Text = Loc.F("Loaned to {0}. Continue in FM to see it.", chosenClub?.Club.DisplayName ?? "");
-                return;
-            }
-            if (futurePlan is { } future)
-            {
-                try
+                if (chosenTeam is null)
                 {
-                    backend.Edits.Execute("Player", player.DisplayName, "Page save", () => backend.Session.ApplyFutureTransfer(future));
+                    await NoticeDialog.Show(this, Loc.S("Which team?"), Loc.S("This club has more than one team. Choose the team the player should join, then try again."));
+                    return;
                 }
-                catch (Exception ex) { Invalidate(); status.Text = Loc.F("Future transfer stopped: {0}", UserMessage.For(ex)); return; }
-                clubCache = null; contractDrafts.Remove(player.Address);
-                selected = backend.Players.Reload(player.Address); if (selected is not null) ReplaceRow(selected);
-                pendingSection = "Contract"; RenderEditor();
-                status.Text = Loc.F("Future transfer to {0} on {1} created. Continue in FM to see it.", chosenClub?.Club.DisplayName ?? "", DateSetting.Format(future.Date));
-                return;
-            }
-            if (freePlan is { } signing)
-            {
+                if (loanPlan is { } loan)
+                {
+                    try
+                    {
+                        backend.Edits.Execute("Player", player.DisplayName, "Page save", () => backend.Session.ApplyLoanCreate(loan));
+                    }
+                    catch (Exception ex) { Invalidate(); status.Text = Loc.F("Loan stopped: {0}", UserMessage.For(ex)); return; }
+                    clubCache = null; contractDrafts.Remove(player.Address);
+                    selected = backend.Players.Reload(player.Address); if (selected is not null) ReplaceRow(selected);
+                    RenderEditor();
+                    status.Text = Loc.F("Loaned to {0}. Continue in FM to see it.", chosenClub?.Club.DisplayName ?? "");
+                    return;
+                }
+                if (futurePlan is { } future)
+                {
+                    try
+                    {
+                        backend.Edits.Execute("Player", player.DisplayName, "Page save", () => backend.Session.ApplyFutureTransfer(future));
+                    }
+                    catch (Exception ex) { Invalidate(); status.Text = Loc.F("Future transfer stopped: {0}", UserMessage.For(ex)); return; }
+                    clubCache = null; contractDrafts.Remove(player.Address);
+                    selected = backend.Players.Reload(player.Address); if (selected is not null) ReplaceRow(selected);
+                    pendingSection = "Contract"; RenderEditor();
+                    status.Text = Loc.F("Future transfer to {0} on {1} created. Continue in FM to see it.", chosenClub?.Club.DisplayName ?? "", DateSetting.Format(future.Date));
+                    return;
+                }
+                if (freePlan is { } signing)
+                {
+                    try
+                    {
+                        backend.Edits.Execute("Player", player.DisplayName, "Page save", () => backend.Session.ApplyFreeAgentSigning(signing));
+                    }
+                    catch (Exception ex) { Invalidate(); status.Text = Loc.F("Transfer stopped: {0}", UserMessage.For(ex)); return; }
+                    clubCache = null; contractDrafts.Remove(player.Address);
+                    selected = backend.Players.Reload(player.Address); if (selected is not null) ReplaceRow(selected);
+                    pendingSection = "Contract"; RenderEditor();
+                    status.Text = Loc.F("Signed for {0}. Set the new contract terms; Continue in FM to see it.", signing.Buyer.DisplayName);
+                    return;
+                }
+                if (plan is null) return;
+                int percent = (int)(termSellOn.Value ?? 0);
+                if (percent > 0 && player.Id is null) { status.Text = Loc.S("This player's ID can't be read, so no sell-on can be added"); return; }
                 try
                 {
-                    backend.Edits.Execute("Player", player.DisplayName, "Page save", () => backend.Session.ApplyFreeAgentSigning(signing));
+                    backend.Edits.Execute("Player", player.DisplayName, "Page save", () => backend.Session.ApplyTransfer(plan, percent));
                 }
                 catch (Exception ex) { Invalidate(); status.Text = Loc.F("Transfer stopped: {0}", UserMessage.For(ex)); return; }
                 clubCache = null; contractDrafts.Remove(player.Address);
                 selected = backend.Players.Reload(player.Address); if (selected is not null) ReplaceRow(selected);
                 pendingSection = "Contract"; RenderEditor();
-                status.Text = Loc.F("Signed for {0}. Set the new contract terms; Continue in FM to see it.", signing.Buyer.DisplayName);
-                return;
+                status.Text = Loc.F("Moved to {0}. Set the new contract terms; club finances show after Continue in FM.", plan.Buyer.DisplayName);
+                if (percent > 0)
+                    status.Text = Loc.F("Moved to {0} with a {1}% sell-on to {2}. Club finances show after Continue in FM.", plan.Buyer.DisplayName, percent, plan.Seller.DisplayName);
             }
-            if (plan is null) return;
-            int percent = backend.Session.Profile.Club?.TransferClauses?.Scan == true ? 0 : (int)(termSellOn.Value ?? 0);
-            if (percent > 0 && player.Id is null) { status.Text = Loc.S("This player's ID can't be read, so no sell-on can be added"); return; }
-            try
-            {
-                backend.Edits.Execute("Player", player.DisplayName, "Page save", () => backend.Session.ApplyTransfer(plan, percent));
-            }
-            catch (Exception ex) { Invalidate(); status.Text = Loc.F("Transfer stopped: {0}", UserMessage.For(ex)); return; }
-            clubCache = null; contractDrafts.Remove(player.Address);
-            selected = backend.Players.Reload(player.Address); if (selected is not null) ReplaceRow(selected);
-            pendingSection = "Contract"; RenderEditor();
-            status.Text = Loc.F("Moved to {0}. Set the new contract terms; club finances show after Continue in FM.", plan.Buyer.DisplayName);
-            if (percent > 0)
-                status.Text = Loc.F("Moved to {0} with a {1}% sell-on to {2}. Club finances show after Continue in FM.", plan.Buyer.DisplayName, percent, plan.Seller.DisplayName);
+            catch (Exception ex) { Invalidate(); status.Text = UserMessage.For(ex); }
         };
 
         if (clubCache is null)
         {
-            var players = rows.OfType<PlayerRecord>().ToArray();
+            var players = Players();
             var session = backend.Session;
+            var data = backend.Data;
+            int currentGeneration = generation;
             _ = Task.Run(() => session.LoadClubs(players)).ContinueWith(task => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                if (task.IsFaulted) { warning.Text = UserMessage.For(task.Exception!.InnerException!); warning.IsVisible = true; return; }
-                clubCache = all = task.Result; FilterClubs();
+                if (generation != currentGeneration || !ReferenceEquals(backend.Data, data)
+                    || backend.State.Status != ConnectionStatus.Connected)
+                    return;
+                if (task.IsFaulted)
+                {
+                    if (selected is null || selected.Address == player.Address)
+                    {
+                        warning.Text = UserMessage.For(task.Exception!.GetBaseException());
+                        warning.IsVisible = true;
+                    }
+                    return;
+                }
+                if (task.IsCanceled) return;
+                clubCache = all = task.Result;
+                if (selected is null || selected.Address == player.Address) FilterClubs();
             }));
         }
         else FilterClubs();

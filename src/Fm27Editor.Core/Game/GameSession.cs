@@ -484,6 +484,7 @@ public sealed class GameSession : IDisposable
         StaffKnowledge.Add(staff, current, team, value, AllocateGameBlock);
     public Staff.StaffTendencies StaffTendencies => new(_memory, Profile, Game.ModuleBase);
     public Staff.StaffFormations StaffFormations => new(_memory, Profile, Game.ModuleBase);
+    public Players.TeamTacticalUnderstanding TeamTactics => new(_memory, Profile, Game.ModuleBase);
     public Staff.StaffContractAccess StaffContracts => new(_memory, Profile, Game.ModuleBase);
 
     /// <summary>Every unhappiness motive in the player's contract (ended ones too), read only.</summary>

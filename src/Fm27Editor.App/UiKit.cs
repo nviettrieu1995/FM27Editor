@@ -38,14 +38,40 @@ static class UiKit
     /// A local option group (Home/Away kits, contract kinds and the like) in the app's own language: the same text buttons and
     /// 2px accent underline as the module row on the main screen, never the system TabControl.
     /// </summary>
-    public static Control OptionTabs(IReadOnlyList<(string Title, Control Content)> pages, int selectedIndex = 0, Action<int>? onSelected = null, bool stretchContent = false)
+    public static Control OptionTabs(IReadOnlyList<(string Title, Control Content)> pages, int selectedIndex = 0, Action<int>? onSelected = null, bool stretchContent = false, bool keepAlive = false)
     {
-        var bar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, stretchContent ? 0 : 8) };
-        var host = new ContentControl
+        var bar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, stretchContent ? 0 : UiTokens.SpaceSm) };
+        Control hostControl;
+        Action<int> setPage;
+        if (keepAlive)
         {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = stretchContent ? VerticalAlignment.Stretch : VerticalAlignment.Top,
-        };
+            var stackHost = new Grid
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = stretchContent ? VerticalAlignment.Stretch : VerticalAlignment.Top,
+            };
+            for (int i = 0; i < pages.Count; i++)
+            {
+                pages[i].Content.IsVisible = false;
+                stackHost.Children.Add(pages[i].Content);
+            }
+            hostControl = stackHost;
+            setPage = index =>
+            {
+                for (int i = 0; i < pages.Count; i++)
+                    pages[i].Content.IsVisible = i == index;
+            };
+        }
+        else
+        {
+            var contentHost = new ContentControl
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = stretchContent ? VerticalAlignment.Stretch : VerticalAlignment.Top,
+            };
+            hostControl = contentHost;
+            setPage = index => contentHost.Content = pages.Count == 0 ? null : pages[index].Content;
+        }
         var buttons = new List<Button>();
         void Apply(int index)
         {
@@ -58,7 +84,7 @@ static class UiKit
                 buttons[i].Background = active ? Brush("#201B38") : Brushes.Transparent;
                 buttons[i].BorderBrush = active ? Accent : Brushes.Transparent;
             }
-            host.Content = pages.Count == 0 ? null : pages[index].Content;
+            setPage(index);
         }
         for (int i = 0; i < pages.Count; i++)
         {
@@ -67,8 +93,8 @@ static class UiKit
             var button = new Button
             {
                 Content = Loc.S(titleKey),
-                FontSize = 13,
-                Padding = new Thickness(11, 3),
+                FontSize = UiTokens.FontControl,
+                Padding = new Thickness(UiTokens.SpaceMd, 3),
                 MinHeight = 25,
                 Height = 25,
                 CornerRadius = new CornerRadius(3),
@@ -83,19 +109,19 @@ static class UiKit
             Loc.BindContent(button, titleKey);
         }
         Apply(selectedIndex);
-        if (!stretchContent) return new StackPanel { Children = { bar, host } };
+        if (!stretchContent) return new StackPanel { Children = { bar, hostControl } };
         var strip = new Border
         {
             Background = Surface,
             BorderBrush = BorderSubtle,
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(10, 4, 10, 0),
+            Padding = new Thickness(UiTokens.SpaceMd, UiTokens.SpaceXs, UiTokens.SpaceMd, 0),
             Child = bar,
         };
         var dock = new DockPanel();
         DockPanel.SetDock(strip, Dock.Top);
         dock.Children.Add(strip);
-        dock.Children.Add(host);
+        dock.Children.Add(hostControl);
         return dock;
     }
 
@@ -114,8 +140,8 @@ static class UiKit
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0),
             Child = new TextBlock
             {
-                Text = "i", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = TextSecondary,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Text = "i", FontSize = UiTokens.FontCaption, FontWeight = FontWeight.SemiBold, Foreground = TextSecondary,
+                TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center,
             },
         };
         ToolTip.SetTip(badge, new TextBlock { Text = Loc.S(explanation), TextWrapping = TextWrapping.Wrap, MaxWidth = 380 });
@@ -137,7 +163,7 @@ static class UiKit
 
     public static Grid ActionRow(Control summary, Control? action)
     {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Children = { summary } };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = UiTokens.SpaceMd, Children = { summary } };
         if (action is not null)
         {
             Grid.SetColumn(action, 1);
@@ -175,7 +201,7 @@ static class UiKit
         {
             var titleBlock = new TextBlock
             {
-                FontSize = 12.5,
+                FontSize = UiTokens.FontBody,
                 FontWeight = FontWeight.Bold,
                 Foreground = Brush("#E2E8F0"),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -192,7 +218,7 @@ static class UiKit
             BorderBrush = BorderSubtle,
             BorderThickness = new Thickness(0, 0, 0, 1),
             MinHeight = 36,
-            Padding = new Thickness(12, 7),
+            Padding = new Thickness(UiTokens.SpaceMd, 7),
             Child = headerDock,
         };
 
@@ -206,7 +232,7 @@ static class UiKit
             Background = ConceptUi.Surface(),
             BorderBrush = BorderSubtle,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(UiTokens.SpaceSm),
             ClipToBounds = true,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Child = layout,
@@ -226,7 +252,7 @@ static class UiKit
         Child = new TextBlock
         {
             Text = text,
-            FontSize = 13,
+            FontSize = UiTokens.FontControl,
             VerticalAlignment = VerticalAlignment.Center,
             FontWeight = highlight ? FontWeight.SemiBold : FontWeight.Medium,
             Foreground = highlight ? Brush("#E9D5FF") : TextSecondary,
@@ -281,7 +307,7 @@ static class UiKit
         row.Children.Add(new TextBlock
         {
             Text = label,
-            FontSize = 13,
+            FontSize = UiTokens.FontControl,
             FontWeight = FontWeight.Bold,
             Foreground = Brush("#A78BFA"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -292,7 +318,7 @@ static class UiKit
             Background = SurfaceInput,
             BorderBrush = Brush("#2E354D"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = new CornerRadius(UiTokens.SpaceXs),
             Padding = new Thickness(9, 3, 7, 3),
             VerticalAlignment = VerticalAlignment.Center,
             Child = row,
@@ -313,8 +339,8 @@ static class UiKit
             dock.Children.Add(rightCommands);
         }
 
-        var leftRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 16, VerticalAlignment = VerticalAlignment.Center };
-        var visuals = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var leftRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = UiTokens.SpaceLg, VerticalAlignment = VerticalAlignment.Center };
+        var visuals = new StackPanel { Orientation = Orientation.Horizontal, Spacing = UiTokens.SpaceSm };
         leftRow.Children.Add(visuals);
         foreach (var visual in leadingVisuals)
         {
@@ -347,7 +373,7 @@ static class UiKit
             Background = Brush("#141824"),
             BorderBrush = Brush("#262C42"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = new CornerRadius(UiTokens.SpaceXs),
             Padding = new Thickness(0),
             MinHeight = 76,
             ClipToBounds = true,
@@ -526,11 +552,11 @@ static class UiKit
 
             var name = Loc.BindText(new TextBlock
             {
-                FontSize = 13,
+                FontSize = UiTokens.FontControl,
                 VerticalAlignment = VerticalAlignment.Center,
                 Foreground = Brush("#CBD5E1"),
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 2, 8, 2),
+                Margin = new Thickness(0, 2, UiTokens.SpaceSm, 2),
             }, label);
             Grid.SetRow(name, row);
             Grid.SetColumn(name, colIndex == 0 ? 0 : 3);
@@ -558,7 +584,7 @@ static class UiKit
 
         public Border BuildCard(string title)
         {
-            grid.Margin = new Thickness(12, 10);
+            grid.Margin = new Thickness(UiTokens.SpaceMd, 10);
             return Card(title, grid);
         }
     }
@@ -573,7 +599,7 @@ static class UiKit
             IReadOnlyList<string> periodHeaders,
             IEnumerable<(string Label, IReadOnlyList<long> Values, bool Bold)> rows)
         {
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("280,140,140,140"), RowSpacing = 1, Margin = new Thickness(0, 4) };
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("280,140,140,140"), RowSpacing = 1, Margin = new Thickness(0, UiTokens.SpaceXs) };
             int headerRow = grid.RowDefinitions.Count;
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             for (int i = 0; i <= periodHeaders.Count; i++)
@@ -582,10 +608,10 @@ static class UiKit
                 {
                     Text = i == 0 ? Loc.S("Item") : $"{Loc.S(periodHeaders[i - 1])} (£)",
                     TextWrapping = TextWrapping.Wrap,
-                    FontSize = 12.5,
+                    FontSize = UiTokens.FontBody,
                     FontWeight = FontWeight.Bold,
                     Foreground = Brush("#94A3B8"),
-                    Margin = new Thickness(i == 0 ? 8 : 0, 0, i == 0 ? 0 : 12, 4),
+                    Margin = new Thickness(i == 0 ? UiTokens.SpaceSm : 0, 0, i == 0 ? 0 : UiTokens.SpaceMd, UiTokens.SpaceXs),
                     HorizontalAlignment = i == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right,
                 };
                 Grid.SetRow(head, headerRow);
@@ -601,10 +627,10 @@ static class UiKit
                 {
                     Text = Loc.S(label),
                     TextWrapping = TextWrapping.Wrap,
-                    FontSize = 13,
+                    FontSize = UiTokens.FontControl,
                     FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(8, 0, 0, 0),
+                    Margin = new Thickness(UiTokens.SpaceSm, 0, 0, 0),
                     Foreground = Brush(bold ? "#F8FAFC" : "#CBD5E1"),
                 };
                 Grid.SetRow(name, row);
@@ -617,11 +643,11 @@ static class UiKit
                     var value = new TextBlock
                     {
                         Text = val.ToString("N0", CultureInfo.InvariantCulture),
-                        FontSize = 13,
+                        FontSize = UiTokens.FontControl,
                         FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal,
                         TextAlignment = TextAlignment.Right,
                         HorizontalAlignment = HorizontalAlignment.Right,
-                        Margin = new Thickness(0, 0, 12, 0),
+                        Margin = new Thickness(0, 0, UiTokens.SpaceMd, 0),
                         Foreground = Brush(val < 0 ? "#F87171" : "#F8FAFC"),
                     };
                     Grid.SetRow(value, row);

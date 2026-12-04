@@ -20,8 +20,8 @@ public sealed partial class MainWindow
     readonly TextBox unifiedSearch = new()
     {
         Width = 280,
-        Height = 26,
-        FontSize = 13,
+        Height = UiTokens.ControlCompact,
+        FontSize = UiTokens.FontControl,
         Watermark = Loc.S("Universal search: player, club, stadium, staff, competition, award or ID"),
     };
     readonly Border searchOverlay = new()
@@ -42,24 +42,27 @@ public sealed partial class MainWindow
     };
     bool unifiedGroupByType;
     Button? unifiedGroupToggleBtn;
+    int unifiedSelectedIndex = -1;
     sealed record UnifiedSearchResult(string Kind, string Name, string Meta, int TotalScore, Action Pick);
     List<UnifiedSearchResult> lastUnifiedResults = [];
 
     Control BuildSearchOverlay()
     {
         unifiedSearch.Width = double.NaN;
-        unifiedSearch.Height = 32;
-        unifiedSearch.FontSize = 14.5;
+        unifiedSearch.Height = UiTokens.ControlRegular;
+        unifiedSearch.FontSize = UiTokens.FontSection;
         unifiedSearch.HorizontalAlignment = HorizontalAlignment.Stretch;
-        Loc.BindWatermark(unifiedSearch, "Universal search: player, club, stadium, staff, competition, award or ID");
+        Loc.Bind(unifiedSearch, () => unifiedSearch.Watermark = Loc.T(
+            "Universal search or >command (player, club, staff, tab, ID)…",
+            "Tìm nhanh hoặc gõ >lệnh (cầu thủ, CLB, HLV, tab đang mở, ID)…"));
 
         var closeBtn = Loc.BindContent(new Button
         {
-            FontSize = 13,
-            Padding = new Thickness(12, 3),
-            MinHeight = 32,
-            Height = 32,
-            Margin = new Thickness(8, 0, 0, 0),
+            FontSize = UiTokens.FontControl,
+            Padding = new Thickness(UiTokens.SpaceMd, 3),
+            MinHeight = UiTokens.ControlRegular,
+            Height = UiTokens.ControlRegular,
+            Margin = new Thickness(UiTokens.SpaceSm, 0, 0, 0),
         }, "Close");
         closeBtn.Click += (_, _) => CloseUnified();
 
@@ -84,7 +87,7 @@ public sealed partial class MainWindow
         var rightActions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 12,
+            Spacing = UiTokens.SpaceMd,
             VerticalAlignment = VerticalAlignment.Center,
         };
         DockPanel.SetDock(rightActions, Dock.Right);
@@ -93,7 +96,7 @@ public sealed partial class MainWindow
         var groupToggle = new Button
         {
             Classes = { "meta-link" },
-            FontSize = 13,
+            FontSize = UiTokens.FontControl,
             Foreground = unifiedGroupByType ? UiKit.Brush("#C084FC") : UiKit.TextMuted,
             Cursor = new Cursor(StandardCursorType.Hand),
         };
@@ -109,7 +112,7 @@ public sealed partial class MainWindow
         var advSearchBtn = Loc.BindContent(new Button
         {
             Classes = { "meta-link" },
-            FontSize = 13,
+            FontSize = UiTokens.FontControl,
             Foreground = UiKit.Brush("#A78BFA"),
             Cursor = new Cursor(StandardCursorType.Hand),
         }, "Advanced search...");
@@ -131,14 +134,14 @@ public sealed partial class MainWindow
             BorderBrush = UiKit.BorderControl,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(5),
-            Padding = new Thickness(12),
+            Padding = new Thickness(UiTokens.SpaceMd),
             Margin = new Thickness(28, 72, 28, 0),
             VerticalAlignment = VerticalAlignment.Top,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             BoxShadow = new BoxShadows(new BoxShadow { OffsetY = 14, Blur = 36, Color = Color.Parse("#AA000000") }),
             Child = new StackPanel
             {
-                Spacing = 4,
+                Spacing = UiTokens.SpaceXs,
                 Children =
                 {
                     fieldRow,
@@ -147,7 +150,7 @@ public sealed partial class MainWindow
                     {
                         BorderBrush = UiKit.BorderSubtle,
                         BorderThickness = new Thickness(0, 1, 0, 0),
-                        Padding = new Thickness(0, 4, 0, 0),
+                        Padding = new Thickness(0, UiTokens.SpaceXs, 0, 0),
                         Child = new ScrollViewer
                         {
                             MaxHeight = 420,
@@ -160,6 +163,7 @@ public sealed partial class MainWindow
             },
         };
 
+        panel.KeyDown += (_, e) => HandleUnifiedKeyDown(e);
         searchOverlay.Child = panel;
         searchOverlay.PointerPressed += (_, e) =>
         {
@@ -171,6 +175,7 @@ public sealed partial class MainWindow
     void OpenUnified()
     {
         searchOverlay.IsVisible = true;
+        unifiedSelectedIndex = -1;
         unifiedResultsLabel.Text = Loc.S("Results");
         unifiedCountBadge.IsVisible = false;
         unifiedList.Children.Clear();
@@ -192,12 +197,48 @@ public sealed partial class MainWindow
     readonly object unifiedCacheLock = new();
     bool unifiedCacheLoaded;
     int unifiedSearchVersion;
-    readonly Dictionary<string, string> foldCache = [];
+    CancellationTokenSource? unifiedSearchCts;
     Dictionary<ulong, string> unifiedNationNames = [];
+
+    sealed record UnifiedIndexEntry(
+        string Kind,
+        string Name,
+        Func<string>? MetaFactory,
+        string FoldedPrimary,
+        string FoldedSecondary,
+        int? Id,
+        string? IdString,
+        int Weight,
+        Action Pick);
+
+    sealed class UnifiedStaticSnapshot(
+        UnifiedIndexEntry[] competitions,
+        UnifiedIndexEntry[] clubs,
+        UnifiedIndexEntry[] staff,
+        UnifiedIndexEntry[] nations,
+        UnifiedIndexEntry[] stadiums,
+        UnifiedIndexEntry[] awards,
+        UnifiedIndexEntry[] referees,
+        UnifiedIndexEntry[] cities)
+    {
+        public UnifiedIndexEntry[] Competitions { get; } = competitions;
+        public UnifiedIndexEntry[] Clubs { get; } = clubs;
+        public UnifiedIndexEntry[] Staff { get; } = staff;
+        public UnifiedIndexEntry[] Nations { get; } = nations;
+        public UnifiedIndexEntry[] Stadiums { get; } = stadiums;
+        public UnifiedIndexEntry[] Awards { get; } = awards;
+        public UnifiedIndexEntry[] Referees { get; } = referees;
+        public UnifiedIndexEntry[] Cities { get; } = cities;
+    }
+
+    sealed record UnifiedPlayerCache(IReadOnlyList<object> Source, UnifiedIndexEntry[] Entries);
+    UnifiedStaticSnapshot? unifiedStaticSnapshot;
+    UnifiedPlayerCache? unifiedPlayerCache;
+    int unifiedCacheGeneration;
 
     Control BuildTopBar()
     {
-        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = UiTokens.SpaceXs, VerticalAlignment = VerticalAlignment.Center };
 
         left.Children.Add(new Border
         {
@@ -225,6 +266,8 @@ public sealed partial class MainWindow
             VerticalAlignment = VerticalAlignment.Center,
         };
 
+        var toolTipKeys = new Dictionary<Button, string> { [favouritesFilter] = "Favourites" };
+
         Button ToolBtn(string iconData, string tip, Action? action)
         {
             var b = new Button
@@ -251,14 +294,15 @@ public sealed partial class MainWindow
                 Padding = new Thickness(0),
                 MinWidth = 34,
                 Width = 34,
-                MinHeight = 28,
-                Height = 28,
+                MinHeight = UiTokens.ControlCompact,
+                Height = UiTokens.ControlCompact,
                 Background = Brush("#181C29"),
                 BorderBrush = Brush("#272D42"),
                 BorderThickness = new Thickness(1),
                 Foreground = Brush("#DCE2EE"),
             };
             Loc.BindTip(b, tip);
+            toolTipKeys[b] = tip;
             if (action is not null) b.Click += (_, _) => action();
             return b;
         }
@@ -283,6 +327,7 @@ public sealed partial class MainWindow
         // Calendar: the players about to retire; arrows: the pending future transfers (FMRTE has both on its toolbar).
         left.Children.Add(ToolBtn("M19,19H5V8H19M16,1V3H8V1H6V3H5C3.89,3 3,3.89 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3H18V1M17,12H12V17H17V12Z", "View Players Retirements", ShowRetirementsTab));
         left.Children.Add(ToolBtn("M21,9L17,5V8H10V10H17V13M7,11L3,15L7,19V16H14V14H7V11Z", "View Future Transfers", ShowFutureTransfersTab));
+        left.Children.Add(ToolBtn("M11,18H13V16H11V18M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,6A4,4 0 0,0 8,10H10A2,2 0 0,1 12,8A2,2 0 0,1 14,10C14,12 11,11.75 11,15H13C13,12.75 16,12.5 16,10A4,4 0 0,0 12,6Z", "Shortcuts & Query Syntax (Ctrl+/)", ShowShortcutsDialog));
         var themeToggle = BuildThemeToggle();
         var settingsButton = BuildSettingsButton();
         var toolList = new StackPanel { Spacing = 5, Margin = new Thickness(8) };
@@ -292,18 +337,25 @@ public sealed partial class MainWindow
             var icon = button.Content as Control; button.Content = null;
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
             if (icon is not null) row.Children.Add(icon);
-            row.Children.Add(new TextBlock { Text = ToolTip.GetTip(button)?.ToString() ?? Loc.T("Tools", "Công cụ"), VerticalAlignment = VerticalAlignment.Center, FontSize = 13 });
+            var labelTb = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
+            if (toolTipKeys.TryGetValue(button, out var tipKey))
+                Loc.BindText(labelTb, tipKey);
+            else
+                labelTb.Text = ToolTip.GetTip(button)?.ToString() ?? Loc.T("Tools", "Công cụ");
+            row.Children.Add(labelTb);
             button.Content = row; button.Width = 290; button.Height = 34; button.MinHeight = 34;
             button.HorizontalContentAlignment = HorizontalAlignment.Left; button.Padding = new Thickness(10, 5);
             toolList.Children.Add(button);
         }
-        left.Children.Add(new Button { Content = Loc.T("Tools ▾", "Công cụ ▾"), MinHeight = 30, Flyout = new Flyout { Content = toolList } });
+        var toolsDropdown = new Button { MinHeight = 30, Flyout = new Flyout { Content = toolList } };
+        Loc.Bind(toolsDropdown, () => toolsDropdown.Content = Loc.T("Tools ▾", "Công cụ ▾"));
+        left.Children.Add(toolsDropdown);
 
         modules.Width = 124;
-        modules.MinHeight = 28;
-        modules.Height = 28;
+        modules.MinHeight = UiTokens.ControlCompact;
+        modules.Height = UiTokens.ControlCompact;
         modules.FontSize = 13.5;
-        modules.Margin = new Thickness(4, 0, 0, 0);
+        modules.Margin = new Thickness(UiTokens.SpaceXs, 0, 0, 0);
         modules.IsVisible = false;
         left.Children.Add(modules);
 
@@ -315,7 +367,7 @@ public sealed partial class MainWindow
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(2),
             Padding = new Thickness(6, 2),
-            Margin = new Thickness(8, 0, 0, 0),
+            Margin = new Thickness(UiTokens.SpaceSm, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock { Text = Shortcuts.Label("Ctrl+K"), FontSize = 11.5, Foreground = Brush("#94A3B8") },
         };
@@ -333,8 +385,8 @@ public sealed partial class MainWindow
         {
             Content = searchRow,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Height = 28,
-            MinHeight = 28,
+            Height = UiTokens.ControlCompact,
+            MinHeight = UiTokens.ControlCompact,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(10, 0, 6, 0),
             Background = UiKit.SurfaceInput,
@@ -363,8 +415,8 @@ public sealed partial class MainWindow
                 Height = 15,
             },
             Width = 32,
-            Height = 28,
-            MinHeight = 28,
+            Height = UiTokens.ControlCompact,
+            MinHeight = UiTokens.ControlCompact,
             Padding = new Thickness(7, 4),
             Background = Brush("#181C29"),
             BorderBrush = Brush("#272D42"),
@@ -376,18 +428,22 @@ public sealed partial class MainWindow
         {
             FontSize = 13.5,
             Padding = new Thickness(14, 0),
-            MinHeight = 28,
-            Height = 28,
+            MinHeight = UiTokens.ControlCompact,
+            Height = UiTokens.ControlCompact,
             Classes = { "accent" },
         }, "Load Game");
-        loadGame.Click += async (_, _) => await ReloadGameAsync();
+        loadGame.Click += async (_, _) =>
+        {
+            try { await ReloadGameAsync(); }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
+        };
         tourLoadTarget = loadGame;
         right.Children.Add(github);
         right.Children.Add(loadGame);
 
         var topGrid = new Grid
         {
-            Margin = new Thickness(12, 7),
+            Margin = new Thickness(UiTokens.SpaceMd, 7),
             ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
         };
         Grid.SetColumn(left, 0);
@@ -409,11 +465,7 @@ public sealed partial class MainWindow
             unifiedTimer.Stop();
             if (searchOverlay.IsVisible) RunUnifiedSearch();
         };
-        unifiedSearch.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape) { CloseUnified(); e.Handled = true; }
-            else if (e.Key == Key.Enter) { ChooseFirstUnified(); e.Handled = true; }
-        };
+        unifiedSearch.AddHandler(InputElement.KeyDownEvent, (_, e) => HandleUnifiedKeyDown(e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         KeyDown += (_, e) =>
         {
             if (e.Key == Key.K && Shortcuts.Holds(e.KeyModifiers))
@@ -437,6 +489,39 @@ public sealed partial class MainWindow
                 e.Handled = true;
             }
         };
+        AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.KeyModifiers == KeyModifiers.Alt && e.Key == Key.Left && !searchOverlay.IsVisible)
+            {
+                if (NavigateTabBack()) e.Handled = true;
+            }
+            else if (e.KeyModifiers == KeyModifiers.Alt && e.Key == Key.Right && !searchOverlay.IsVisible)
+            {
+                if (NavigateTabForward()) e.Handled = true;
+            }
+            else if ((e.Key == Key.OemQuestion || e.Key == Key.Divide) && Shortcuts.Holds(e.KeyModifiers))
+            {
+                CloseUnified();
+                ShowShortcutsDialog();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Tab && e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt) && !searchOverlay.IsVisible)
+            {
+                if (CycleEntityTab(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1))
+                    e.Handled = true;
+            }
+            else if (Shortcuts.Only(e.KeyModifiers) && !searchOverlay.IsVisible)
+            {
+                int tabIndex = e.Key switch
+                {
+                    >= Key.D1 and <= Key.D9 => e.Key - Key.D1,
+                    >= Key.NumPad1 and <= Key.NumPad9 => e.Key - Key.NumPad1,
+                    _ => -1,
+                };
+                if (tabIndex >= 0 && ActivateEntityTabAt(tabIndex))
+                    e.Handled = true;
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         return new Border
         {
             Background = UiKit.Surface,
@@ -511,6 +596,7 @@ public sealed partial class MainWindow
         public TextBlock? RcaValue;
         public Func<bool>? InformationDirty;
         public Func<bool>? SaveInformation;
+        public Fm27Editor.Core.Settings.AppLanguage RenderedLanguage = Fm27Editor.Core.Settings.LanguageSetting.Current;
     }
 
     readonly WrapPanel moduleBar = new() { Orientation = Orientation.Horizontal };
@@ -529,6 +615,12 @@ public sealed partial class MainWindow
     readonly Dictionary<string, Button> moduleButtons = new(StringComparer.Ordinal);
     readonly List<PlayerTab> playerTabs = [];
     readonly List<KindTab> kindTabs = [];
+    const int MaxNavHistory = 64;
+    readonly List<Border> navBackStack = [];
+    readonly List<Border> navForwardStack = [];
+    Button? navBackButton;
+    Button? navForwardButton;
+    bool navigatingTabHistory;
     string? activeModule;
     Border? activeEntityButton;
     Border? entityRowHost;
@@ -548,6 +640,36 @@ public sealed partial class MainWindow
             e.Handled = true;
         };
         entityScroll.ScrollChanged += (_, _) => UpdateEntityScrollButtons();
+
+        Button HistoryBtn(string glyph, Func<string> tip, Func<bool> action)
+        {
+            var b = new Button
+            {
+                Content = glyph,
+                Width = 22,
+                Height = 24,
+                MinHeight = 24,
+                Padding = new Thickness(0),
+                FontSize = 12,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Foreground = Brush("#94A3B8"),
+                IsEnabled = false,
+            };
+            Loc.Bind(b, () => ToolTip.SetTip(b, tip()));
+            b.Click += (_, _) => action();
+            return b;
+        }
+        navBackButton = HistoryBtn("<", () => Loc.T("Back (Alt+Left)", "Quay lại (Alt+Left)"), NavigateTabBack);
+        navForwardButton = HistoryBtn(">", () => Loc.T("Forward (Alt+Right)", "Tiến tới (Alt+Right)"), NavigateTabForward);
+        var historyButtons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 2,
+            Margin = new Thickness(4, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { navBackButton, navForwardButton },
+        };
 
         Button NavBtn(string glyph, double dir)
         {
@@ -571,7 +693,9 @@ public sealed partial class MainWindow
         entityScrollButtons.Children.Add(NavBtn("›", 1));
 
         var dock = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(historyButtons, Dock.Left);
         DockPanel.SetDock(entityScrollButtons, Dock.Right);
+        dock.Children.Add(historyButtons);
         dock.Children.Add(entityScrollButtons);
         dock.Children.Add(entityScroll);
 
@@ -631,10 +755,12 @@ public sealed partial class MainWindow
             existing.Identity = identity;
             existing.Title = content.Title;
             SetEntityTitle(existing.Button, existing.Title, existing.Dirty);
+            RecordTabLeave(existing.Button);
             activeEntityButton = existing.Button;
             bodyHost.Content = content.Body;
             HighlightEntityTab();
             UpdateModuleBarStyles();
+            UpdateTabNavButtons();
             Dispatcher.UIThread.Post(() => existing.Button.BringIntoView(), DispatcherPriority.Loaded);
             return;
         }
@@ -644,10 +770,12 @@ public sealed partial class MainWindow
         kindTabs.Add(tab);
         entityStrip.Children.Add(tab.Button);
         UpdateEntityRow();
+        RecordTabLeave(tab.Button);
         bodyHost.Content = content.Body;
         activeEntityButton = tab.Button;
         HighlightEntityTab();
         UpdateModuleBarStyles();
+        UpdateTabNavButtons();
         Dispatcher.UIThread.Post(() => tab.Button.BringIntoView(), DispatcherPriority.Loaded);
     }
 
@@ -683,16 +811,18 @@ public sealed partial class MainWindow
             playerTabs.Remove(player);
             entityStrip.Children.Remove(player.Button);
             activeEntityButton = null;
+            PruneNavHistory(player.Button);
             UpdateEntityRow();
+            ShowModule(activeModule ?? "Players");
             return;
         }
         if (kindTabs.FirstOrDefault(t => ReferenceEquals(t.Button, activeEntityButton)) is { } kind)
         {
-            if (kind.Kind == "club") clubDrafts.Clear();
-            kind.Dirty = false;
+            DropTabDrafts(null, kind);
             kindTabs.Remove(kind);
             entityStrip.Children.Remove(kind.Button);
             activeEntityButton = null;
+            PruneNavHistory(kind.Button);
             UpdateEntityRow();
             ShowModule(activeModule ?? "Players");
         }
@@ -700,7 +830,7 @@ public sealed partial class MainWindow
     async Task<bool> ConfirmCloseAsync(PlayerTab? player, KindTab? kind)
     {
         bool dirty = player?.Dirty == true || kind?.Dirty == true;
-        if (!dirty) return true;
+        if (!dirty) { DropTabDrafts(player, kind); return true; }
         bool active = ReferenceEquals(player?.Button ?? kind?.Button, activeEntityButton);
         int choice = await UnsavedDialog.Ask(this, active);
         if (choice == 2) return false;
@@ -723,17 +853,28 @@ public sealed partial class MainWindow
             playerScalarDrafts.Remove(record.Address);
             playerDirtySections.Remove(record.Address);
             playerPageSections.Remove(record.Address);
+            foreach (var key in contractDrafts.Where(c => c.Value.Player.Address == record.Address).Select(c => c.Key).ToArray())
+                contractDrafts.Remove(key);
             player.Dirty = false;
         }
         if (kind is not null)
         {
-            if (kind.Kind == "club") clubDrafts.Clear();
+            if (kind.Content is { Address: > 0 } content)
+            {
+                if (kind.Kind == "club") DiscardClubDrafts(content.Address);
+                foreach (var screen in screens)
+                {
+                    if (string.Equals(screen.Kind, kind.Kind, StringComparison.Ordinal))
+                        screen.DiscardDraft(content.Address);
+                }
+            }
             kind.Dirty = false;
         }
     }
     void ActivateKindTab(KindTab tab)
     {
         if (!CanActivateEntityTab(tab.Button)) return;
+        RecordTabLeave(tab.Button);
         if (tab.Module is { } header) SelectModuleNavigation(header);
         activeEntityButton = tab.Button;
         if (tab.Content is { } content)
@@ -743,13 +884,19 @@ public sealed partial class MainWindow
         }
         else ShowUnavailableEntityTab();
         FinishTabActivation(tab.Button);
+        UpdateTabNavButtons();
     }
 
     async void CloseKindTab(KindTab tab)
     {
-        if (!await ConfirmCloseAsync(null, tab)) return;
-        kindTabs.Remove(tab);
-        RemoveEntityButton(tab.Button);
+        try
+        {
+            if (!await ConfirmCloseAsync(null, tab)) return;
+            kindTabs.Remove(tab);
+            RemoveEntityButton(tab.Button);
+            PruneNavHistory(tab.Button);
+        }
+        catch (Exception ex) { status.Text = UserMessage.For(ex); }
     }
 
     static void SetEntityTitle(Border button, string title, bool dirty = false)
@@ -820,12 +967,14 @@ public sealed partial class MainWindow
         if (header == "Squad Builder") EnsureSquadBuilderModule();
         if (header == "Tactics Rating") EnsureTacticsRatingModule();
         if (!moduleRoots.TryGetValue(header, out var root)) return;
+        RecordTabLeave(null);
         activeEntityButton = null;
         HighlightEntityTab();
         bodyHost.Content = root;
         root.IsVisible = true;
         SelectModuleNavigation(header);
         UpdateModuleBarStyles();
+        UpdateTabNavButtons();
     }
 
     void SelectModuleNavigation(string header)
@@ -902,8 +1051,9 @@ public sealed partial class MainWindow
         DockPanel.SetDock(header, Dock.Top);
         var rail = new ContentControl { Margin = new Thickness(10, 0, 0, 8), VerticalAlignment = VerticalAlignment.Top };
         var railStack = new DockPanel { Margin = new Thickness(12, 10) };
-        var railTop = new StackPanel { Children = {
-            new TextBlock { Text = Loc.T("PLAYER PROFILE", "HỒ SƠ CẦU THỦ"), FontSize = 11, Foreground = UiKit.TextMuted, Margin = new Thickness(4, 0, 0, 14) } } };
+        var profileTitle = new TextBlock { FontSize = 11, Foreground = UiKit.TextMuted, Margin = new Thickness(4, 0, 0, 14) };
+        Loc.Bind(profileTitle, () => profileTitle.Text = Loc.T("PLAYER PROFILE", "HỒ SƠ CẦU THỦ"));
+        var railTop = new StackPanel { Children = { profileTitle } };
         DockPanel.SetDock(railTop, Dock.Top); railStack.Children.Add(railTop); rail.Margin = new Thickness(0); railStack.Children.Add(rail);
         var root = new Grid { Background = UiKit.WindowBg, ColumnDefinitions = new ColumnDefinitions("204,*"), RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         var railBorder = new Border { Background = ConceptUi.Surface("#170E29", "#250D3B"), BorderBrush = UiKit.BorderSubtle, BorderThickness = new Thickness(0, 0, 1, 0), Child = railStack };
@@ -916,12 +1066,14 @@ public sealed partial class MainWindow
         playerTabs.Add(tab);
         entityStrip.Children.Add(tab.Button);
         UpdateEntityRow();
+        RecordTabLeave(tab.Button);
         selected = tab.Player;
         editor = tab.Panel;
         bodyHost.Content = tab.Root;
         activeEntityButton = tab.Button;
         HighlightEntityTab();
         UpdateModuleBarStyles();
+        UpdateTabNavButtons();
         RenderEditor();
         Dispatcher.UIThread.Post(() => tab.Button.BringIntoView(), DispatcherPriority.Loaded);
     }
@@ -944,12 +1096,14 @@ public sealed partial class MainWindow
     void ActivatePlayerTab(PlayerTab tab)
     {
         if (!CanActivateEntityTab(tab.Button)) return;
+        RecordTabLeave(tab.Button);
         activeEntityButton = tab.Button;
         selected = tab.Player;
         if (selected is null)
         {
             ShowUnavailableEntityTab();
             FinishTabActivation(tab.Button);
+            UpdateTabNavButtons();
             return;
         }
         editor = tab.Panel;
@@ -958,15 +1112,22 @@ public sealed partial class MainWindow
         informationDirty = tab.InformationDirty;
         saveInformation = tab.SaveInformation;
         bodyHost.Content = tab.Root;
-        if (tab.Panel.Children.Count == 0) RenderEditor();
+        if (tab.Panel.Children.Count == 0 || tab.RenderedLanguage != Fm27Editor.Core.Settings.LanguageSetting.Current) RenderEditor();
+        else SectionHost.Activate("player", tab.Rail);
         FinishTabActivation(tab.Button);
+        UpdateTabNavButtons();
     }
 
     async void ClosePlayerTab(PlayerTab tab)
     {
-        if (!await ConfirmCloseAsync(tab, null)) return;
-        playerTabs.Remove(tab);
-        RemoveEntityButton(tab.Button);
+        try
+        {
+            if (!await ConfirmCloseAsync(tab, null)) return;
+            playerTabs.Remove(tab);
+            RemoveEntityButton(tab.Button);
+            PruneNavHistory(tab.Button);
+        }
+        catch (Exception ex) { status.Text = UserMessage.For(ex); }
     }
 
     /// <summary>Ctrl+W: closes the entity tab that is showing, whichever section of it is open.</summary>
@@ -988,6 +1149,7 @@ public sealed partial class MainWindow
         foreach (var tab in kindTabs) entityStrip.Children.Remove(tab.Button);
         kindTabs.Clear();
         activeEntityButton = null;
+        ClearNavigationHistory();
         UpdateEntityRow();
     }
 
@@ -1033,7 +1195,291 @@ public sealed partial class MainWindow
         };
         ToolTip.SetTip(border, title);
         AttachEntityTabInteractions(border, closeButton, activate);
+        AttachEntityTabContextMenu(border, close);
         return border;
+    }
+
+    void AttachEntityTabContextMenu(Border border, Action close)
+    {
+        var moveLeft = new MenuItem { Header = Loc.S("Move tab left") };
+        var moveRight = new MenuItem { Header = Loc.S("Move tab right") };
+        moveLeft.Click += (_, _) => MoveEntityTab(border, entityStrip.Children.IndexOf(border) - 1);
+        moveRight.Click += (_, _) => MoveEntityTab(border, entityStrip.Children.IndexOf(border) + 1);
+
+        var closeItem = new MenuItem { Header = Loc.T("Close", "Đóng") };
+        var closeOthersItem = new MenuItem { Header = Loc.T("Close Others", "Đóng các tab khác") };
+        var closeUnmodifiedItem = new MenuItem { Header = Loc.T("Close Unmodified", "Đóng tab chưa sửa") };
+        var copyIdItem = new MenuItem { Header = Loc.T("Copy ID", "Sao chép ID") };
+
+        closeItem.Click += (_, _) => { if (!busy) close(); };
+        closeOthersItem.Click += async (_, _) =>
+        {
+            try { await CloseOtherEntityTabsAsync(border); }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
+        };
+        closeUnmodifiedItem.Click += (_, _) =>
+        {
+            try { CloseUnmodifiedEntityTabs(); }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
+        };
+        copyIdItem.Click += async (_, _) =>
+        {
+            try
+            {
+                if (GetEntityTabId(border) is not { } id) return;
+                var clipboard = TopLevel.GetTopLevel(border)?.Clipboard ?? Clipboard;
+                if (clipboard is null) return;
+                await clipboard.SetTextAsync(id.ToString(Inv));
+                status.Text = Loc.T($"Copied ID {id}", $"Đã sao chép ID {id}");
+            }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
+        };
+
+        var menu = new ContextMenu
+        {
+            Items =
+            {
+                moveLeft,
+                moveRight,
+                new Separator(),
+                closeItem,
+                closeOthersItem,
+                closeUnmodifiedItem,
+                new Separator(),
+                copyIdItem,
+            },
+        };
+        menu.Opening += (_, e) =>
+        {
+            int index = entityStrip.Children.IndexOf(border);
+            e.Cancel = busy || index < 0;
+            if (e.Cancel) return;
+            moveLeft.Header = Loc.S("Move tab left");
+            moveRight.Header = Loc.S("Move tab right");
+            closeItem.Header = Loc.T("Close", "Đóng");
+            closeOthersItem.Header = Loc.T("Close Others", "Đóng các tab khác");
+            closeUnmodifiedItem.Header = Loc.T("Close Unmodified", "Đóng tab chưa sửa");
+            copyIdItem.Header = Loc.T("Copy ID", "Sao chép ID");
+            moveLeft.IsEnabled = index > 0;
+            moveRight.IsEnabled = index < entityStrip.Children.Count - 1;
+            closeItem.IsEnabled = !busy;
+            closeOthersItem.IsEnabled = !busy && entityStrip.Children.Count > 1;
+            closeUnmodifiedItem.IsEnabled = !busy && HasAnyUnmodifiedTab();
+            copyIdItem.IsEnabled = GetEntityTabId(border) is > 0;
+        };
+        border.ContextMenu = menu;
+    }
+
+    int? GetEntityTabId(Border button)
+    {
+        if (playerTabs.FirstOrDefault(t => ReferenceEquals(t.Button, button)) is { } player)
+            return player.Player?.Id ?? player.Identity.Id;
+        if (kindTabs.FirstOrDefault(t => ReferenceEquals(t.Button, button)) is { } kind && kind.Kind != "list")
+            return kind.Identity.Id;
+        return null;
+    }
+
+    bool HasAnyUnmodifiedTab() => playerTabs.Any(t => !t.Dirty) || kindTabs.Any(t => !t.Dirty);
+
+    internal async Task CloseOtherEntityTabsAsync(Border keepButton)
+    {
+        if (busy) return;
+        var others = entityStrip.Children.OfType<Border>().Where(b => !ReferenceEquals(b, keepButton)).ToArray();
+        if (others.Length == 0) return;
+
+        // Close non-active tabs first so RemoveEntityButton does not needlessly render intermediate tabs.
+        var ordered = others.OrderBy(b => ReferenceEquals(b, activeEntityButton) ? 1 : 0).ToArray();
+        foreach (var button in ordered)
+        {
+            if (playerTabs.FirstOrDefault(t => ReferenceEquals(t.Button, button)) is { } player)
+            {
+                if (!await ConfirmCloseAsync(player, null)) continue;
+                playerTabs.Remove(player);
+                RemoveEntityButton(player.Button);
+                PruneNavHistory(player.Button);
+            }
+            else if (kindTabs.FirstOrDefault(t => ReferenceEquals(t.Button, button)) is { } kind)
+            {
+                if (!await ConfirmCloseAsync(null, kind)) continue;
+                kindTabs.Remove(kind);
+                RemoveEntityButton(kind.Button);
+                PruneNavHistory(kind.Button);
+            }
+        }
+        if (entityStrip.Children.Contains(keepButton) && !ReferenceEquals(activeEntityButton, keepButton))
+            ActivateEntityButton(keepButton);
+        UpdateTabNavButtons();
+    }
+
+    internal void CloseUnmodifiedEntityTabs()
+    {
+        if (busy) return;
+        var oldActive = activeEntityButton;
+        var unmodifiedPlayers = playerTabs.Where(t => !t.Dirty).ToArray();
+        var unmodifiedKinds = kindTabs.Where(t => !t.Dirty).ToArray();
+
+        foreach (var tab in unmodifiedPlayers)
+        {
+            if (ReferenceEquals(tab.Button, oldActive)) continue;
+            DropTabDrafts(tab, null);
+            playerTabs.Remove(tab);
+            RemoveEntityButton(tab.Button);
+            PruneNavHistory(tab.Button);
+        }
+        foreach (var tab in unmodifiedKinds)
+        {
+            if (ReferenceEquals(tab.Button, oldActive)) continue;
+            DropTabDrafts(null, tab);
+            kindTabs.Remove(tab);
+            RemoveEntityButton(tab.Button);
+            PruneNavHistory(tab.Button);
+        }
+
+        if (oldActive is not null)
+        {
+            if (unmodifiedPlayers.FirstOrDefault(t => ReferenceEquals(t.Button, oldActive)) is { } activePlayer)
+            {
+                DropTabDrafts(activePlayer, null);
+                playerTabs.Remove(activePlayer);
+                RemoveEntityButton(activePlayer.Button);
+                PruneNavHistory(activePlayer.Button);
+            }
+            else if (unmodifiedKinds.FirstOrDefault(t => ReferenceEquals(t.Button, oldActive)) is { } activeKind)
+            {
+                DropTabDrafts(null, activeKind);
+                kindTabs.Remove(activeKind);
+                RemoveEntityButton(activeKind.Button);
+                PruneNavHistory(activeKind.Button);
+            }
+        }
+        UpdateTabNavButtons();
+    }
+
+    bool IsTabValidForHistory(Border tab) =>
+        entityStrip.Children.Contains(tab) &&
+        (playerTabs.Any(t => ReferenceEquals(t.Button, tab) && t.Player is not null)
+         || kindTabs.Any(t => ReferenceEquals(t.Button, tab) && t.Content is not null));
+
+    void RecordTabLeave(Border? nextTab)
+    {
+        if (navigatingTabHistory) return;
+        PruneNavHistory();
+        if (activeEntityButton is { } prev && !ReferenceEquals(prev, nextTab) && IsTabValidForHistory(prev))
+        {
+            if (navBackStack.Count == 0 || !ReferenceEquals(navBackStack[^1], prev))
+            {
+                navBackStack.Add(prev);
+                if (navBackStack.Count > MaxNavHistory) navBackStack.RemoveAt(0);
+            }
+            navForwardStack.Clear();
+        }
+        UpdateTabNavButtons();
+    }
+
+    void PruneNavHistory(Border? removed = null)
+    {
+        navBackStack.RemoveAll(b => ReferenceEquals(b, removed) || !IsTabValidForHistory(b));
+        navForwardStack.RemoveAll(b => ReferenceEquals(b, removed) || !IsTabValidForHistory(b));
+        UpdateTabNavButtons();
+    }
+
+    void ClearNavigationHistory()
+    {
+        navBackStack.Clear();
+        navForwardStack.Clear();
+        UpdateTabNavButtons();
+    }
+
+    void UpdateTabNavButtons()
+    {
+        if (navBackButton is not null) navBackButton.IsEnabled = navBackStack.Count > 0;
+        if (navForwardButton is not null) navForwardButton.IsEnabled = navForwardStack.Count > 0;
+    }
+
+    internal bool CycleEntityTab(int delta)
+    {
+        if (busy || backend.SaveChanged) return false;
+        var buttons = entityStrip.Children.OfType<Border>().Where(CanActivateEntityTab).ToList();
+        if (buttons.Count < 2) return false;
+        int current = activeEntityButton is null ? -1 : buttons.FindIndex(b => ReferenceEquals(b, activeEntityButton));
+        int next = current < 0
+            ? (delta >= 0 ? 0 : buttons.Count - 1)
+            : (current + delta + buttons.Count) % buttons.Count;
+        ActivateEntityButton(buttons[next]);
+        return ReferenceEquals(activeEntityButton, buttons[next]);
+    }
+
+    internal bool ActivateEntityTabAt(int index)
+    {
+        if (busy || backend.SaveChanged || index < 0) return false;
+        var buttons = entityStrip.Children.OfType<Border>().ToList();
+        if (index >= buttons.Count || !CanActivateEntityTab(buttons[index])) return false;
+        ActivateEntityButton(buttons[index]);
+        return ReferenceEquals(activeEntityButton, buttons[index]);
+    }
+
+    internal bool NavigateTabBack()
+    {
+        if (busy || backend.SaveChanged) return false;
+        PruneNavHistory();
+        while (navBackStack.Count > 0)
+        {
+            var target = navBackStack[^1];
+            navBackStack.RemoveAt(navBackStack.Count - 1);
+            if (ReferenceEquals(target, activeEntityButton) || !CanActivateEntityTab(target)) continue;
+            var current = activeEntityButton;
+            navigatingTabHistory = true;
+            try
+            {
+                if (current is not null && IsTabValidForHistory(current) &&
+                    (navForwardStack.Count == 0 || !ReferenceEquals(navForwardStack[^1], current)))
+                {
+                    navForwardStack.Add(current);
+                    if (navForwardStack.Count > MaxNavHistory) navForwardStack.RemoveAt(0);
+                }
+                ActivateEntityButton(target);
+                return ReferenceEquals(activeEntityButton, target);
+            }
+            finally
+            {
+                navigatingTabHistory = false;
+                UpdateTabNavButtons();
+            }
+        }
+        UpdateTabNavButtons();
+        return false;
+    }
+
+    internal bool NavigateTabForward()
+    {
+        if (busy || backend.SaveChanged) return false;
+        PruneNavHistory();
+        while (navForwardStack.Count > 0)
+        {
+            var target = navForwardStack[^1];
+            navForwardStack.RemoveAt(navForwardStack.Count - 1);
+            if (ReferenceEquals(target, activeEntityButton) || !CanActivateEntityTab(target)) continue;
+            var current = activeEntityButton;
+            navigatingTabHistory = true;
+            try
+            {
+                if (current is not null && IsTabValidForHistory(current) &&
+                    (navBackStack.Count == 0 || !ReferenceEquals(navBackStack[^1], current)))
+                {
+                    navBackStack.Add(current);
+                    if (navBackStack.Count > MaxNavHistory) navBackStack.RemoveAt(0);
+                }
+                ActivateEntityButton(target);
+                return ReferenceEquals(activeEntityButton, target);
+            }
+            finally
+            {
+                navigatingTabHistory = false;
+                UpdateTabNavButtons();
+            }
+        }
+        UpdateTabNavButtons();
+        return false;
     }
 
     void HighlightEntityTab()
@@ -1055,6 +1501,8 @@ public sealed partial class MainWindow
     void CloseUnified()
     {
         unifiedSearchVersion++;
+        Interlocked.Exchange(ref unifiedSearchCts, null)?.Cancel();
+        unifiedSelectedIndex = -1;
         unifiedTimer.Stop();
         searchOverlay.IsVisible = false;
         unifiedList.Children.Clear();
@@ -1063,6 +1511,7 @@ public sealed partial class MainWindow
     /// <summary>Drops the previous connection's catalogue only when Load Game replaces it.</summary>
     void ReleaseUnifiedCache()
     {
+        ClearNavigationHistory();
         lock (unifiedCacheLock)
         {
             unifiedClubs = [];
@@ -1074,7 +1523,9 @@ public sealed partial class MainWindow
             unifiedReferees = [];
             unifiedCities = [];
             unifiedNationNames = [];
-            lock (foldCache) foldCache.Clear();
+            unifiedCacheGeneration++;
+            Volatile.Write(ref unifiedStaticSnapshot, null);
+            Volatile.Write(ref unifiedPlayerCache, null);
             unifiedCacheLoaded = false;
         }
     }
@@ -1091,6 +1542,7 @@ public sealed partial class MainWindow
         unifiedReferees = data.Referees;
         unifiedCities = data.Cities;
         unifiedNationNames = data.Nations.Where(n => n.Address != 0).GroupBy(n => n.Address).ToDictionary(g => g.Key, g => g.First().DisplayName);
+        Volatile.Write(ref unifiedStaticSnapshot, BuildUnifiedStaticSnapshot());
         unifiedCacheLoaded = true;
     }
 
@@ -1100,258 +1552,504 @@ public sealed partial class MainWindow
         return Task.CompletedTask;
     }
 
-    /// <summary>Folded (accent-free, lower-case) text, cached per string: a search folds each name once, not once per keystroke.</summary>
-    string FoldCached(string? text)
+    static UnifiedIndexEntry MakeUnifiedEntry(string kind, string name, string? secondary, int? id, int weight, Action pick, Func<string>? metaFactory = null) =>
+        new(
+            kind,
+            name,
+            metaFactory,
+            PlayersModule.FoldSearchText(name),
+            PlayersModule.FoldSearchText(secondary),
+            id,
+            id is { } v ? v.ToString(Inv) : null,
+            weight,
+            pick);
+
+    UnifiedStaticSnapshot BuildUnifiedStaticSnapshot()
     {
-        if (string.IsNullOrEmpty(text)) return "";
-        lock (foldCache)
+        var compSource = competitionScreen.Rows.Count > 0
+            ? competitionScreen.Rows.Select(r => r.Competition).ToArray()
+            : unifiedCompetitions;
+        var competitions = new UnifiedIndexEntry[compSource.Count];
+        for (int i = 0; i < compSource.Count; i++)
         {
-            if (foldCache.TryGetValue(text, out var folded)) return folded;
-            folded = FoldText(text);
-            if (foldCache.Count < 200_000) foldCache[text] = folded;
-            return folded;
+            var comp = compSource[i];
+            int rep = comp.Reputation;
+            competitions[i] = MakeUnifiedEntry(
+                "COMPETITION",
+                comp.DisplayName,
+                comp.ShortName,
+                comp.Id,
+                15,
+                () => PickCompetition(comp),
+                rep > 0 ? () => Loc.F("Rep {0}", rep) : null);
+        }
+
+        var clubsList = new List<UnifiedIndexEntry>(unifiedClubs.Count);
+        foreach (var club in unifiedClubs)
+        {
+            if (club.Gender == Fm27Editor.Core.Offsets.Gender.Women) continue;
+            string name = club.Name ?? club.DisplayName;
+            clubsList.Add(MakeUnifiedEntry("CLUB", name, club.ShortName, club.Id, 14, () => PickClub(club)));
+        }
+
+        var staffList = new List<UnifiedIndexEntry>();
+        if (staffRows.Count > 0)
+        {
+            foreach (var row in staffRows)
+            {
+                var staff = row.Staff;
+                if (!StaffFilter.IsInUniversalSearch(staff)) continue;
+                string job = row.Job;
+                staffList.Add(MakeUnifiedEntry(
+                    "STAFF",
+                    row.Name,
+                    staff.FullName,
+                    staff.Id,
+                    12,
+                    () => PickStaff(staff),
+                    () => string.Join(" · ", new[] { staff.Nationality?.DisplayName, job }.Where(s => !string.IsNullOrEmpty(s)))));
+            }
+        }
+        else
+        {
+            foreach (var staff in unifiedStaff)
+            {
+                if (!StaffFilter.IsInUniversalSearch(staff)) continue;
+                string job = StaffLabels.Job(staff.JobCode);
+                staffList.Add(MakeUnifiedEntry(
+                    "STAFF",
+                    staff.DisplayName,
+                    staff.FullName,
+                    staff.Id,
+                    12,
+                    () => PickStaff(staff),
+                    () => string.Join(" · ", new[] { staff.Nationality?.DisplayName, job }.Where(s => !string.IsNullOrEmpty(s)))));
+            }
+        }
+
+        var nationSource = nationScreen.Rows.Count > 0
+            ? nationScreen.Rows.Select(r => r.Nation).ToArray()
+            : unifiedNations;
+        var nations = new UnifiedIndexEntry[nationSource.Count];
+        for (int i = 0; i < nationSource.Count; i++)
+        {
+            var nation = nationSource[i];
+            nations[i] = MakeUnifiedEntry("NATION", nation.DisplayName, nation.ShortName, nation.Id, 11, () => PickNation(nation));
+        }
+
+        UnifiedIndexEntry[] stadiums;
+        if (stadiumScreen.Rows.Count > 0)
+        {
+            stadiums = new UnifiedIndexEntry[stadiumScreen.Rows.Count];
+            for (int i = 0; i < stadiumScreen.Rows.Count; i++)
+            {
+                var row = stadiumScreen.Rows[i];
+                var stadium = row.Stadium;
+                string owner = row.Owner;
+                stadiums[i] = MakeUnifiedEntry("STADIUM", row.Name, null, row.Id, 10, () => PickStadium(stadium), string.IsNullOrEmpty(owner) ? null : () => owner);
+            }
+        }
+        else
+        {
+            stadiums = new UnifiedIndexEntry[unifiedStadiums.Count];
+            for (int i = 0; i < unifiedStadiums.Count; i++)
+            {
+                var stadium = unifiedStadiums[i];
+                string owner = stadium.Owner?.DisplayName ?? "";
+                stadiums[i] = MakeUnifiedEntry("STADIUM", stadium.DisplayName, null, stadium.Id, 10, () => PickStadium(stadium), string.IsNullOrEmpty(owner) ? null : () => owner);
+            }
+        }
+
+        UnifiedIndexEntry[] awards;
+        if (awardScreen.Rows.Count > 0)
+        {
+            awards = new UnifiedIndexEntry[awardScreen.Rows.Count];
+            for (int i = 0; i < awardScreen.Rows.Count; i++)
+            {
+                var row = awardScreen.Rows[i];
+                var award = row.Award;
+                int rep = row.Reputation;
+                awards[i] = MakeUnifiedEntry("AWARD", row.Name, award.ShortName, row.Id, 9, () => PickAward(award), rep > 0 ? () => Loc.F("Rep {0}", rep) : null);
+            }
+        }
+        else
+        {
+            awards = new UnifiedIndexEntry[unifiedAwards.Count];
+            for (int i = 0; i < unifiedAwards.Count; i++)
+            {
+                var award = unifiedAwards[i];
+                int rep = award.Reputation;
+                awards[i] = MakeUnifiedEntry("AWARD", award.DisplayName, award.ShortName, award.Id, 9, () => PickAward(award), rep > 0 ? () => Loc.F("Rep {0}", rep) : null);
+            }
+        }
+
+        var referees = new UnifiedIndexEntry[unifiedReferees.Count];
+        for (int i = 0; i < unifiedReferees.Count; i++)
+        {
+            var referee = unifiedReferees[i];
+            referees[i] = MakeUnifiedEntry("REFEREE", referee.DisplayName, null, referee.UniqueId, 8, () => refereeScreen.Pick(referee));
+        }
+
+        var nationNames = unifiedNationNames;
+        var cities = new UnifiedIndexEntry[unifiedCities.Count];
+        for (int i = 0; i < unifiedCities.Count; i++)
+        {
+            var city = unifiedCities[i];
+            string nationName = nationNames.GetValueOrDefault(city.Nation, "");
+            cities[i] = MakeUnifiedEntry("CITY", city.Name, null, city.Id, 7, () => cityScreen.Pick(city), nationName.Length > 0 ? () => nationName : null);
+        }
+
+        return new UnifiedStaticSnapshot(
+            competitions,
+            [.. clubsList],
+            [.. staffList],
+            nations,
+            stadiums,
+            awards,
+            referees,
+            cities);
+    }
+
+    UnifiedIndexEntry[] EnsureUnifiedPlayerEntries(IReadOnlyList<object> currentRows, CancellationToken ct) =>
+        EnsureUnifiedPlayerEntries(currentRows, Volatile.Read(ref unifiedCacheGeneration), ct);
+
+    UnifiedIndexEntry[] EnsureUnifiedPlayerEntries(IReadOnlyList<object> currentRows, int cacheGen, CancellationToken ct)
+    {
+        var cached = Volatile.Read(ref unifiedPlayerCache);
+        if (cached is not null && ReferenceEquals(cached.Source, currentRows))
+            return cached.Entries;
+
+        var list = new List<UnifiedIndexEntry>();
+        for (int i = 0; i < currentRows.Count; i++)
+        {
+            if ((i & 255) == 0) ct.ThrowIfCancellationRequested();
+            if (currentRows[i] is not PlayerRecord player) continue;
+            if (player.Gender == Fm27Editor.Core.Offsets.Gender.Women || player.Club?.Gender == Fm27Editor.Core.Offsets.Gender.Women) continue;
+            list.Add(MakeUnifiedEntry(
+                "PLAYER",
+                player.DisplayName,
+                player.FullName,
+                player.Id,
+                13,
+                () => PickPlayer(player),
+                () => string.Join(" · ", new[] { player.NationalityName, player.Club?.DisplayName ?? Loc.S("Free agent") }.Where(s => !string.IsNullOrEmpty(s)))));
+        }
+        var built = list.ToArray();
+        lock (unifiedCacheLock)
+        {
+            if (!ct.IsCancellationRequested && cacheGen == unifiedCacheGeneration)
+                Volatile.Write(ref unifiedPlayerCache, new UnifiedPlayerCache(currentRows, built));
+        }
+        return built;
+    }
+
+    static readonly string[] UnifiedArticles = ["le", "la", "les", "el", "los", "las", "il", "lo", "the", "de", "do", "da", "os", "as", "al", "das", "der", "die", "den"];
+
+    static bool AnyWordStartsWith(ReadOnlySpan<char> folded, ReadOnlySpan<char> query)
+    {
+        if (query.IsEmpty || query.IndexOf(' ') >= 0) return false;
+        int pos = 0;
+        while (pos < folded.Length)
+        {
+            while (pos < folded.Length && folded[pos] == ' ') pos++;
+            if (pos >= folded.Length) break;
+            if (folded[pos..].StartsWith(query, StringComparison.Ordinal)) return true;
+            int nextSpace = folded[pos..].IndexOf(' ');
+            if (nextSpace < 0) break;
+            pos += nextSpace + 1;
+        }
+        return false;
+    }
+
+    static bool MatchesLooseFolded(ReadOnlySpan<char> folded, string[] tokens)
+    {
+        for (int i = 0; i < tokens.Length; i++)
+            if (!folded.Contains(tokens[i].AsSpan(), StringComparison.Ordinal)) return false;
+        return true;
+    }
+
+    static int ScorePreFolded(string folded, string q, string[] qTokens)
+    {
+        if (string.IsNullOrWhiteSpace(folded)) return -1;
+        if (folded == q) return 100;
+        if (folded.StartsWith(q, StringComparison.Ordinal)) return 85;
+        var span = folded.AsSpan();
+        if (AnyWordStartsWith(span, q.AsSpan())) return 65;
+        if (qTokens.Length > 1 && MatchesLooseFolded(span, qTokens)) return 45;
+        if (span.Contains(q.AsSpan(), StringComparison.Ordinal)) return 20;
+        return -1;
+    }
+
+    static List<UnifiedSearchResult> SearchUnifiedEntries(
+        UnifiedStaticSnapshot staticSnap,
+        UnifiedIndexEntry[] playerEntries,
+        string raw,
+        CancellationToken ct,
+        IReadOnlyList<OpenTabSearchEntry>? openTabs = null)
+    {
+        const int MaxTotalResults = 300;
+        const int MaxPerCategory = 120;
+
+        ct.ThrowIfCancellationRequested();
+        string query = PlayersModule.FoldSearchText(raw);
+        if (query.Length == 0) return [];
+
+        var tokens = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool numericQuery = int.TryParse(raw, NumberStyles.Integer, Inv, out int idQuery);
+        string withoutArticle = tokens.Length > 1 && UnifiedArticles.Contains(tokens[0]) ? string.Join(' ', tokens.Skip(1)) : query;
+        string[] tokensWithoutArticle = withoutArticle == query ? tokens : withoutArticle.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool hasArticleVariant = withoutArticle != query;
+
+        var results = new List<UnifiedSearchResult>();
+        if (openTabs is { Count: > 0 }) AddOpenTabMatches(results, openTabs, query, tokens, numericQuery, idQuery);
+
+        void ScanCategory(UnifiedIndexEntry[] entries)
+        {
+            int catCount = 0;
+            for (int i = 0; i < entries.Length; i++)
+            {
+                if ((i & 63) == 0) ct.ThrowIfCancellationRequested();
+                if (catCount >= MaxPerCategory) break;
+                var entry = entries[i];
+                int score;
+                if (numericQuery && entry.Id == idQuery)
+                {
+                    score = 1000 + entry.Weight;
+                }
+                else
+                {
+                    int textScore = ScorePreFolded(entry.FoldedPrimary, query, tokens);
+                    if (hasArticleVariant)
+                    {
+                        int alt = ScorePreFolded(entry.FoldedPrimary, withoutArticle, tokensWithoutArticle);
+                        if (alt > textScore) textScore = alt;
+                    }
+                    if (entry.FoldedSecondary.Length > 0)
+                    {
+                        int sec = ScorePreFolded(entry.FoldedSecondary, query, tokens);
+                        if (hasArticleVariant)
+                        {
+                            int secAlt = ScorePreFolded(entry.FoldedSecondary, withoutArticle, tokensWithoutArticle);
+                            if (secAlt > sec) sec = secAlt;
+                        }
+                        if (sec > textScore) textScore = sec;
+                    }
+                    if (textScore < 0) continue;
+                    score = textScore * 100 + entry.Weight;
+                }
+                results.Add(new(entry.Kind, entry.Name, entry.MetaFactory?.Invoke() ?? "", score, entry.Pick));
+                catCount++;
+            }
+        }
+
+        ScanCategory(staticSnap.Competitions);
+        ScanCategory(staticSnap.Clubs);
+        ScanCategory(playerEntries);
+        ScanCategory(staticSnap.Staff);
+        ScanCategory(staticSnap.Nations);
+        ScanCategory(staticSnap.Stadiums);
+        ScanCategory(staticSnap.Awards);
+        ScanCategory(staticSnap.Referees);
+        ScanCategory(staticSnap.Cities);
+
+        ct.ThrowIfCancellationRequested();
+        results.Sort((a, b) => b.TotalScore.CompareTo(a.TotalScore));
+        if (results.Count > MaxTotalResults) results.RemoveRange(MaxTotalResults, results.Count - MaxTotalResults);
+        return results;
+    }
+
+    IReadOnlyList<(string Command, string Aliases, string Meta, Action Run)> BuildUnifiedCommands() =>
+    [
+        ("Mass Edit", "mass edit bulk batch", Shortcuts.Label("Ctrl+M"), OpenMassEdit),
+        ("Freezer Manager", "freezer dong bang", "", OpenCurrentFreezer),
+        ("Edit History", "edit history lich su undo", "", () => _ = ShowEditHistoryAsync()),
+        ("Gameplay Tools", "gameplay tools academy speed", "", OpenGameplayTools),
+        ("Youth Intake Radar", "youth radar regen", "", OpenYouthIntakeRadarWindow),
+        ("View Players Retirements", "retirements giai nghe", "", ShowRetirementsTab),
+        ("View Future Transfers", "future transfers chuyen nhuong tuong lai", "", ShowFutureTransfersTab),
+        ("Favourites", "favourites shortlists yeu thich danh sach", "", ShowFavourites),
+        ("Settings", "settings cai dat", "", ShowSettings),
+        ("Keyboard Shortcuts & Query Syntax", "shortcuts help phim tat cu phap", Shortcuts.Label("Ctrl+/"), ShowShortcutsDialog),
+        ("Replay Onboarding Tour", "tour help guide huong dan", "F1", () => ShowTourStep(0)),
+        ("Save Current Page", "save luu apply", Shortcuts.Label("Ctrl+S"), SaveCurrentEntity),
+        ("Reload Screen", "reload refresh tai lai", Shortcuts.Label("Ctrl+R"), ReloadCurrentScreen),
+        ("Module: Players", "players cau thu", "", () => SwitchModule("Players")),
+        ("Module: Clubs", "clubs clb", "", () => SwitchModule("Clubs")),
+        ("Module: Staff", "staff hlv nhan su", "", () => SwitchModule("Staff")),
+        ("Module: Competitions", "competitions giai dau", "", () => SwitchModule("Competitions")),
+        ("Module: Nations", "nations quoc gia", "", () => SwitchModule("Nations")),
+        ("Module: Stadiums", "stadiums san van dong", "", () => SwitchModule("Stadiums")),
+        ("Module: Cities", "cities thanh pho", "", () => SwitchModule("Cities")),
+        ("Module: Awards", "awards giai thuong", "", () => SwitchModule("Awards")),
+        ("Module: Referees", "referees trong tai", "", () => SwitchModule("Referees")),
+        ("Module: Injury Types", "injury types chan thuong", "", () => SwitchModule("Injury Types")),
+    ];
+
+    List<UnifiedSearchResult> SearchUnifiedCommands(string rawCommandQuery)
+    {
+        string q = PlayersModule.FoldSearchText(rawCommandQuery.Trim());
+        string[] tokens = q.Length == 0 ? [] : q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var hits = new List<UnifiedSearchResult>();
+        int orderWeight = 100;
+        foreach (var (name, aliases, meta, run) in BuildUnifiedCommands())
+        {
+            string localized = Loc.S(name);
+            int score;
+            if (q.Length == 0)
+            {
+                score = 1000 + orderWeight;
+            }
+            else
+            {
+                int primary = ScorePreFolded(PlayersModule.FoldSearchText(localized), q, tokens);
+                int eng = ScorePreFolded(PlayersModule.FoldSearchText(name), q, tokens);
+                int alt = ScorePreFolded(PlayersModule.FoldSearchText(aliases), q, tokens);
+                int best = Math.Max(primary, Math.Max(eng, alt));
+                if (best < 0) { orderWeight--; continue; }
+                score = best * 100 + orderWeight;
+            }
+            hits.Add(new UnifiedSearchResult("COMMAND", localized, meta, score, run));
+            orderWeight--;
+        }
+        hits.Sort((a, b) => b.TotalScore.CompareTo(a.TotalScore));
+        return hits;
+    }
+
+    sealed record OpenTabSearchEntry(string Title, string FoldedTitle, string KindLabel, int? Id, Action Pick);
+
+    IReadOnlyList<OpenTabSearchEntry> SnapshotOpenTabEntries()
+    {
+        var list = new List<OpenTabSearchEntry>(playerTabs.Count + kindTabs.Count);
+        foreach (var tab in playerTabs)
+        {
+            if (tab.Player is null) continue;
+            var captured = tab;
+            list.Add(new(captured.Title, PlayersModule.FoldSearchText(captured.Title), Loc.S("Player"), captured.Player.Id ?? captured.Identity.Id, () => ActivatePlayerTab(captured)));
+        }
+        foreach (var tab in kindTabs)
+        {
+            if (tab.Content is null) continue;
+            var captured = tab;
+            string kindLabel = captured.Kind.Length > 0 ? Loc.S(string.Concat(char.ToUpperInvariant(captured.Kind[0]), captured.Kind[1..])) : "";
+            list.Add(new(captured.Title, PlayersModule.FoldSearchText(captured.Title), kindLabel,
+                string.Equals(captured.Kind, "list", StringComparison.Ordinal) ? null : captured.Identity.Id,
+                () => ActivateKindTab(captured)));
+        }
+        return list;
+    }
+
+    static void AddOpenTabMatches(List<UnifiedSearchResult> results, IReadOnlyList<OpenTabSearchEntry> openTabs, string query, string[] tokens, bool numericQuery, int idQuery)
+    {
+        for (int i = 0; i < openTabs.Count; i++)
+        {
+            var tab = openTabs[i];
+            int score;
+            if (numericQuery && tab.Id == idQuery) score = 210_000;
+            else
+            {
+                int s = ScorePreFolded(tab.FoldedTitle, query, tokens);
+                if (s < 0) continue;
+                score = 200_000 + s * 100;
+            }
+            results.Add(new UnifiedSearchResult("OPEN TAB", tab.Title, tab.KindLabel, score, tab.Pick));
         }
     }
 
-    static string FoldText(string? text) => string.IsNullOrEmpty(text)
-        ? ""
-        : new string(text.Normalize(System.Text.NormalizationForm.FormD).Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray()).ToLowerInvariant();
-
-    /// <summary>Matches "man utd" against "Manchester United": every token must appear or start a word.</summary>
-    bool MatchesLoose(string? text, string[] tokens)
+    internal IReadOnlyList<(string Kind, string Name, string Meta, int TotalScore)> SearchUnifiedForTest(string raw, CancellationToken ct = default)
     {
-        if (string.IsNullOrEmpty(text)) return false;
-        var folded = FoldCached(text);
-        var words = folded.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return tokens.All(t => folded.Contains(t, StringComparison.Ordinal) || words.Any(w => w.StartsWith(t, StringComparison.Ordinal)));
+        string trimmed = raw.Trim();
+        if (trimmed.Length == 0) return [];
+        if (trimmed.StartsWith('>'))
+            return SearchUnifiedCommands(trimmed[1..]).Select(r => (r.Kind, r.Name, r.Meta, r.TotalScore)).ToArray();
+        var staticSnap = Volatile.Read(ref unifiedStaticSnapshot) ?? BuildUnifiedStaticSnapshot();
+        var playerEntries = EnsureUnifiedPlayerEntries(rows, ct);
+        var results = SearchUnifiedEntries(staticSnap, playerEntries, trimmed, ct, SnapshotOpenTabEntries());
+        return results
+            .Select(r => (r.Kind, r.Name, r.Meta, r.TotalScore))
+            .ToArray();
     }
 
     async void RunUnifiedSearch()
     {
-        string raw = (unifiedSearch.Text ?? "").Trim();
-        string query = FoldText(raw);
-        if (query.Length == 0)
+        var cts = new CancellationTokenSource();
+        Interlocked.Exchange(ref unifiedSearchCts, cts)?.Cancel();
+        var ct = cts.Token;
+        try
         {
-            lastUnifiedResults.Clear();
-            unifiedList.Children.Clear();
-            unifiedResultsLabel.Text = Loc.S("Results");
-            unifiedCountBadge.IsVisible = false;
-            return;
-        }
-        var tokens = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        bool numericQuery = int.TryParse(raw, NumberStyles.Integer, Inv, out int idQuery);
-        int version = ++unifiedSearchVersion;
-        await EnsureUnifiedCacheAsync();
-        if (version != unifiedSearchVersion || !searchOverlay.IsVisible) return;
-
-        // Scoring every list (players, staff, 58k cities, 29k stadiums...) runs in the background; only the
-        // newest keystroke's results are shown.
-        var results = await Task.Run(() =>
-        {
-        const int MaxTotalResults = 300;
-        const int MaxPerCategory = 120;
-        var results = new List<UnifiedSearchResult>();
-
-        // Clubs are shown with an article the game keeps apart from the name ("Le Havre AC" is stored as "Havre AC"), so a query that
-        // starts with one is also tried without it.
-        string[] articles = ["le", "la", "les", "el", "los", "las", "il", "lo", "the", "de", "do", "da", "os", "as", "al", "das", "der", "die", "den"];
-        string withoutArticle = tokens.Length > 1 && articles.Contains(tokens[0]) ? string.Join(' ', tokens.Skip(1)) : query;
-        string[] tokensWithoutArticle = withoutArticle.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-        int ScoreQuery(string? text, string q, string[] qTokens)
-        {
-            if (string.IsNullOrWhiteSpace(text)) return -1;
-            string folded = FoldCached(text);
-            if (folded == q) return 100;
-            if (folded.StartsWith(q, StringComparison.Ordinal)) return 85;
-            var words = folded.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (words.Any(w => w.StartsWith(q, StringComparison.Ordinal))) return 65;
-            if (words.Any(w => w == q)) return 55;
-            if (qTokens.Length > 1 && MatchesLoose(text, qTokens)) return 45;
-            if (folded.Contains(q, StringComparison.Ordinal)) return 20;
-            return -1;
-        }
-        int ScoreText(string? text)
-        {
-            int score = ScoreQuery(text, query, tokens);
-            if (withoutArticle != query) score = Math.Max(score, ScoreQuery(text, withoutArticle, tokensWithoutArticle));
-            return score;
-        }
-
-        int MatchScore(string? name, string? secondaryName, int? id, int categoryWeight)
-        {
-            if (numericQuery && id == idQuery) return 1000 + categoryWeight;
-            int score = ScoreText(name);
-            if (secondaryName is not null)
+            string raw = (unifiedSearch.Text ?? "").Trim();
+            if (raw.Length == 0)
             {
-                int sec = ScoreText(secondaryName);
-                if (sec > score) score = sec;
+                lastUnifiedResults.Clear();
+                unifiedSelectedIndex = -1;
+                unifiedList.Children.Clear();
+                unifiedResultsLabel.Text = Loc.S("Results");
+                unifiedCountBadge.IsVisible = false;
+                return;
             }
-            if (score < 0) return -1;
-            return score * 100 + categoryWeight;
-        }
-
-        // 1. Competitions (Weight 15)
-        int catCount = 0;
-        var compSource = competitionScreen.Rows.Count > 0
-            ? competitionScreen.Rows.Select(r => r.Competition).ToList()
-            : unifiedCompetitions;
-        foreach (var comp in compSource)
-        {
-            if (catCount >= MaxPerCategory) break;
-            int score = MatchScore(comp.DisplayName, comp.ShortName, comp.Id, 15);
-            if (score > 0)
+            if (raw.StartsWith('>'))
             {
-                string meta = comp.Reputation > 0 ? Loc.F("Rep {0}", comp.Reputation) : "";
-                results.Add(new("COMPETITION", comp.DisplayName, meta, score, () => PickCompetition(comp)));
-                catCount++;
+                unifiedSearchVersion++;
+                lastUnifiedResults = SearchUnifiedCommands(raw[1..]);
+                RenderCurrentUnifiedResults();
+                searchOverlay.IsVisible = true;
+                return;
             }
-        }
+            int version = ++unifiedSearchVersion;
+            await EnsureUnifiedCacheAsync();
+            if (version != unifiedSearchVersion || !searchOverlay.IsVisible) return;
 
-        // 2. Clubs (Weight 14)
-        catCount = 0;
-        foreach (var club in unifiedClubs)
-        {
-            if (catCount >= MaxPerCategory) break;
-            if (club.Gender == Fm27Editor.Core.Offsets.Gender.Women) continue;
-            string name = club.Name ?? club.DisplayName;
-            int score = MatchScore(name, club.ShortName, club.Id, 14);
-            if (score > 0)
+            var staticSnap = Volatile.Read(ref unifiedStaticSnapshot);
+            if (staticSnap is null)
             {
-                results.Add(new("CLUB", name, "", score, () => PickClub(club)));
-                catCount++;
+                staticSnap = BuildUnifiedStaticSnapshot();
+                Volatile.Write(ref unifiedStaticSnapshot, staticSnap);
             }
-        }
+            var currentRows = rows;
+            int cacheGen = Volatile.Read(ref unifiedCacheGeneration);
+            var openTabs = SnapshotOpenTabEntries();
 
-        // 3. Players (Weight 13)
-        catCount = 0;
-        var playerSource = rows.OfType<PlayerRecord>();
-        foreach (var player in playerSource)
-        {
-            if (catCount >= MaxPerCategory) break;
-            if (player.Gender == Fm27Editor.Core.Offsets.Gender.Women || player.Club?.Gender == Fm27Editor.Core.Offsets.Gender.Women) continue;
-            int score = MatchScore(player.DisplayName, player.FullName, player.Id, 13);
-            if (score > 0)
+            // Scoring every list (players, staff, 58k cities, 29k stadiums...) runs in the background; only the
+            // newest keystroke's results are shown.
+            var results = await Task.Run(() =>
             {
-                string playerMeta = string.Join(" · ", new[] { player.NationalityName, player.Club?.DisplayName ?? Loc.S("Free agent") }.Where(s => !string.IsNullOrEmpty(s)));
-                results.Add(new("PLAYER", player.DisplayName, playerMeta, score, () => PickPlayer(player)));
-                catCount++;
-            }
-        }
+                var playerEntries = EnsureUnifiedPlayerEntries(currentRows, cacheGen, ct);
+                return SearchUnifiedEntries(staticSnap, playerEntries, raw, ct, openTabs);
+            }, ct);
+            if (version != unifiedSearchVersion || !searchOverlay.IsVisible || ct.IsCancellationRequested) return;
 
-        // 4. Staff (Weight 12)
-        catCount = 0;
-        var staffSource = staffRows.Count > 0
-            ? staffRows.Select(r => (r.Staff, r.Name, r.Job)).ToList()
-            : unifiedStaff.Select(s => (s, s.DisplayName, StaffLabels.Job(s.JobCode))).ToList();
-        foreach (var (staff, sName, job) in staffSource)
+            lastUnifiedResults = results;
+            RenderCurrentUnifiedResults();
+            searchOverlay.IsVisible = true;
+        }
+        catch (OperationCanceledException)
         {
-            if (catCount >= MaxPerCategory) break;
-            if (!StaffFilter.IsInUniversalSearch(staff)) continue;
-            int score = MatchScore(sName, staff.FullName, staff.Id, 12);
-            if (score > 0)
-            {
-                string meta = string.Join(" · ", new[] { staff.Nationality?.DisplayName, job }.Where(s => !string.IsNullOrEmpty(s)));
-                results.Add(new("STAFF", sName, meta, score, () => PickStaff(staff)));
-                catCount++;
-            }
+            // Ignored when a newer keystroke or closing the overlay cancels the search.
         }
-
-        // 5. Nations (Weight 11)
-        catCount = 0;
-        var nationSource = nationScreen.Rows.Count > 0
-            ? nationScreen.Rows.Select(r => r.Nation).ToList()
-            : unifiedNations;
-        foreach (var nation in nationSource)
+        catch (Exception ex)
         {
-            if (catCount >= MaxPerCategory) break;
-            int score = MatchScore(nation.DisplayName, nation.ShortName, nation.Id, 11);
-            if (score > 0)
-            {
-                results.Add(new("NATION", nation.DisplayName, "", score, () => PickNation(nation)));
-                catCount++;
-            }
+            status.Text = UserMessage.For(ex);
         }
-
-        // 6. Stadiums (Weight 10)
-        catCount = 0;
-        var stadiumSource = stadiumScreen.Rows.Count > 0
-            ? stadiumScreen.Rows.Select(r => (r.Stadium, r.Name, r.Id, r.Owner)).ToList()
-            : unifiedStadiums.Select(s => (s, s.DisplayName, s.Id, s.Owner?.DisplayName ?? "")).ToList();
-        foreach (var (stadium, sName, sId, sOwner) in stadiumSource)
+        finally
         {
-            if (catCount >= MaxPerCategory) break;
-            int score = MatchScore(sName, null, sId, 10);
-            if (score > 0)
-            {
-                string meta = sOwner;
-                results.Add(new("STADIUM", sName, meta, score, () => PickStadium(stadium)));
-                catCount++;
-            }
+            Interlocked.CompareExchange(ref unifiedSearchCts, null, cts);
+            cts.Dispose();
         }
-
-        // 7. Awards (Weight 9)
-        catCount = 0;
-        var awardSource = awardScreen.Rows.Count > 0
-            ? awardScreen.Rows.Select(r => (r.Award, r.Name, r.Id, (int)r.Reputation)).ToList()
-            : unifiedAwards.Select(a => (a, a.DisplayName, a.Id, (int)a.Reputation)).ToList();
-        foreach (var (award, aName, aId, aRep) in awardSource)
-        {
-            if (catCount >= MaxPerCategory) break;
-            int score = MatchScore(aName, award.ShortName, aId, 9);
-            if (score > 0)
-            {
-                string meta = aRep > 0 ? Loc.F("Rep {0}", aRep) : "";
-                results.Add(new("AWARD", aName, meta, score, () => PickAward(award)));
-                catCount++;
-            }
-        }
-
-        // 8. Referees (Weight 8)
-        catCount = 0;
-        foreach (var referee in unifiedReferees)
-        {
-            if (catCount >= MaxPerCategory) break;
-            int score = MatchScore(referee.DisplayName, null, referee.UniqueId, 8);
-            if (score > 0)
-            {
-                results.Add(new("REFEREE", referee.DisplayName, "", score, () => refereeScreen.Pick(referee)));
-                catCount++;
-            }
-        }
-
-        // 9. Cities (Weight 7)
-        catCount = 0;
-        var nationNames = unifiedNationNames;
-        foreach (var city in unifiedCities)
-        {
-            if (catCount >= MaxPerCategory) break;
-            int score = MatchScore(city.Name, null, city.Id, 7);
-            if (score > 0)
-            {
-                results.Add(new("CITY", city.Name, nationNames.GetValueOrDefault(city.Nation, ""), score, () => cityScreen.Pick(city)));
-                catCount++;
-            }
-        }
-
-        results.Sort((a, b) => b.TotalScore.CompareTo(a.TotalScore));
-        if (results.Count > MaxTotalResults) results.RemoveRange(MaxTotalResults, results.Count - MaxTotalResults);
-        return results;
-        });
-        if (version != unifiedSearchVersion || !searchOverlay.IsVisible) return;
-
-        lastUnifiedResults = results;
-        RenderCurrentUnifiedResults();
-        searchOverlay.IsVisible = true;
     }
 
     void RenderCurrentUnifiedResults()
     {
+        unifiedSelectedIndex = -1;
         unifiedList.Children.Clear();
         if (lastUnifiedResults.Count == 0)
         {
             unifiedResultsLabel.Text = Loc.S("Results");
             unifiedCountBadge.IsVisible = false;
+            if (!string.IsNullOrWhiteSpace(unifiedSearch.Text))
+            {
+                unifiedList.Children.Add(ScreenLayout.Empty(
+                    Loc.T("No matches found", "Không tìm thấy kết quả"),
+                    Loc.T("Try another name, club, nation, competition, or ID.", "Thử tên khác, CLB, quốc gia, giải đấu hoặc ID.")));
+            }
             return;
         }
 
@@ -1361,7 +2059,7 @@ public sealed partial class MainWindow
 
         if (unifiedGroupByType)
         {
-            string[] groupOrder = ["COMPETITION", "CLUB", "PLAYER", "STAFF", "REFEREE", "NATION", "STADIUM", "AWARD", "CITY"];
+            string[] groupOrder = ["OPEN TAB", "COMMAND", "COMPETITION", "CLUB", "PLAYER", "STAFF", "REFEREE", "NATION", "STADIUM", "AWARD", "CITY"];
             var groups = lastUnifiedResults
                 .GroupBy(r => r.Kind)
                 .OrderBy(g =>
@@ -1446,9 +2144,15 @@ public sealed partial class MainWindow
     Control CreateUnifiedResultRow(UnifiedSearchResult item, bool showPill)
     {
         var rowContent = new DockPanel { LastChildFill = true };
+        var roleText = item.Kind switch
+        {
+            "OPEN TAB" => Loc.T("Open Tab", "Tab đang mở"),
+            "COMMAND" => Loc.T("Command", "Lệnh nhanh"),
+            _ => Loc.S(string.Concat(item.Kind[..1], item.Kind[1..].ToLowerInvariant())),
+        };
         var role = new TextBlock
         {
-            Text = Loc.S(string.Concat(item.Kind[..1], item.Kind[1..].ToLowerInvariant())),
+            Text = roleText,
             FontSize = 12.5,
             Foreground = UiKit.TextMuted,
             VerticalAlignment = VerticalAlignment.Center,
@@ -1470,11 +2174,12 @@ public sealed partial class MainWindow
         var row = new Button
         {
             Content = rowContent,
+            Tag = item,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            MinHeight = 30,
-            Height = 30,
-            Padding = new Thickness(8, 0),
+            MinHeight = UiTokens.ControlCompact,
+            Height = UiTokens.ControlCompact,
+            Padding = new Thickness(UiTokens.SpaceSm, 0),
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
             Cursor = new Cursor(StandardCursorType.Hand),
@@ -1483,19 +2188,21 @@ public sealed partial class MainWindow
         return row;
     }
 
-    static string PluralizeKind(string kind) => Loc.S(kind switch
+    static string PluralizeKind(string kind) => kind switch
     {
-        "COMPETITION" => "COMPETITIONS",
-        "CLUB" => "CLUBS",
-        "PLAYER" => "PLAYERS",
-        "STAFF" => "STAFF",
-        "NATION" => "NATIONS",
-        "STADIUM" => "STADIUMS",
-        "AWARD" => "AWARDS",
-        "REFEREE" => "REFEREES",
-        "CITY" => "CITIES",
-        _ => kind
-    });
+        "OPEN TAB" => Loc.T("OPEN TABS", "TAB ĐANG MỞ"),
+        "COMMAND" => Loc.T("COMMANDS", "LỆNH NHANH"),
+        "COMPETITION" => Loc.S("COMPETITIONS"),
+        "CLUB" => Loc.S("CLUBS"),
+        "PLAYER" => Loc.S("PLAYERS"),
+        "STAFF" => Loc.S("STAFF"),
+        "NATION" => Loc.S("NATIONS"),
+        "STADIUM" => Loc.S("STADIUMS"),
+        "AWARD" => Loc.S("AWARDS"),
+        "REFEREE" => Loc.S("REFEREES"),
+        "CITY" => Loc.S("CITIES"),
+        _ => Loc.S(kind)
+    };
 
     static Border CreateKindPill(string kind)
     {
@@ -1515,11 +2222,65 @@ public sealed partial class MainWindow
 
     void PickCompetition(CompetitionRecord competition) => competitionScreen.Pick(competition);
 
+    void HandleUnifiedKeyDown(KeyEventArgs e)
+    {
+        if (!searchOverlay.IsVisible || e.Handled) return;
+        if (e.Key == Key.Escape)
+        {
+            CloseUnified();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down)
+        {
+            UpdateUnifiedSelection(unifiedSelectedIndex < 0 ? 0 : unifiedSelectedIndex + 1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Up)
+        {
+            UpdateUnifiedSelection(unifiedSelectedIndex <= 0 ? 0 : unifiedSelectedIndex - 1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            ChooseFirstUnified();
+            e.Handled = true;
+        }
+    }
+
+    void UpdateUnifiedSelection(int index)
+    {
+        var items = unifiedList.Children.OfType<Button>().ToList();
+        if (items.Count == 0)
+        {
+            unifiedSelectedIndex = -1;
+            return;
+        }
+        unifiedSelectedIndex = Math.Clamp(index, 0, items.Count - 1);
+        for (int i = 0; i < items.Count; i++)
+        {
+            bool isSelected = i == unifiedSelectedIndex;
+            items[i].Background = isSelected ? UiKit.AccentSoft : Brushes.Transparent;
+            items[i].BorderThickness = new Thickness(isSelected ? 2 : 0, 0, 0, 0);
+            items[i].BorderBrush = isSelected ? UiKit.Accent : Brushes.Transparent;
+        }
+        items[unifiedSelectedIndex].BringIntoView();
+    }
+
     void ChooseFirstUnified()
     {
         if (!searchOverlay.IsVisible) return;
-        var first = unifiedList.Children.OfType<Button>().FirstOrDefault();
-        if (first is not null) first.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        var items = unifiedList.Children.OfType<Button>().ToList();
+        if (items.Count == 0) return;
+        int idx = unifiedSelectedIndex >= 0 && unifiedSelectedIndex < items.Count ? unifiedSelectedIndex : 0;
+        if (items[idx].Tag is UnifiedSearchResult chosen)
+        {
+            CloseUnified();
+            chosen.Pick();
+        }
+        else
+        {
+            items[idx].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        }
     }
 
     bool collectingPlayerSave, playerRenderRequested, anyPlayerRender, playerSaveFailed;
@@ -1589,18 +2350,62 @@ public sealed partial class MainWindow
         status.Text = Loc.S("No unsaved changes");
     }
 
-    void OpenCurrentFreezer()
+    async void OpenCurrentFreezer()
     {
-        if (backend.State.Status != ConnectionStatus.Connected) { status.Text = Loc.S("Load game first"); return; }
-        if (backend.Freezer is null) { status.Text = backend.FreezeError is { } err ? Loc.F("Freezer unavailable: {0}", err) : Loc.S("Freezer unavailable"); return; }
-        _ = ShowFreezerManagerAsync();
+        try
+        {
+            if (backend.State.Status != ConnectionStatus.Connected) { status.Text = Loc.S("Load game first"); return; }
+            if (backend.Freezer is null) { status.Text = backend.FreezeError is { } err ? Loc.F("Freezer unavailable: {0}", err) : Loc.S("Freezer unavailable"); return; }
+            await ShowFreezerManagerAsync();
+        }
+        catch (Exception ex) { status.Text = UserMessage.For(ex); }
     }
 
     async Task ShowEditHistoryAsync()
     {
         if (backend.State.Status != ConnectionStatus.Connected || backend.Edits?.Journal is not { } journal) { status.Text = Loc.S("Load game first"); return; }
-        var window = new EditHistoryWindow(journal, backend.Session.Memory, text => status.Text = text, RefreshAfterHistoryUndo, backend.Edits);
+        EditHistoryWindow? window = null;
+        window = new EditHistoryWindow(journal, backend.Session.Memory, text => status.Text = text, RefreshAfterHistoryUndo, backend.Edits,
+            onOpenEntity: (kind, name) => OpenEntityFromHistory(kind, name, window));
         await window.ShowDialog(this);
+    }
+
+    bool OpenEntityFromHistory(string kind, string entityName, EditHistoryWindow? historyWindow)
+    {
+        if (busy || backend.SaveChanged) return false;
+        if (kind is "Player")
+        {
+            var player = rows.OfType<PlayerRecord>().FirstOrDefault(p => string.Equals(p.DisplayName, entityName, StringComparison.OrdinalIgnoreCase));
+            if (player is not null)
+            {
+                historyWindow?.Close();
+                PickPlayer(player);
+                return true;
+            }
+        }
+        else if (kind is "Club")
+        {
+            var club = clubScreen.Rows.Select(r => r.Club).FirstOrDefault(c => string.Equals(c.DisplayName, entityName, StringComparison.OrdinalIgnoreCase))
+                ?? clubCache?.FirstOrDefault(c => string.Equals(c.DisplayName, entityName, StringComparison.OrdinalIgnoreCase));
+            if (club is not null)
+            {
+                historyWindow?.Close();
+                PickClub(club);
+                return true;
+            }
+        }
+        else if (kind is "Staff")
+        {
+            var staff = staffScreen.Rows.Select(r => r.Staff).FirstOrDefault(s => string.Equals(s.DisplayName, entityName, StringComparison.OrdinalIgnoreCase))
+                ?? backend.Data?.Staff.FirstOrDefault(s => string.Equals(s.DisplayName, entityName, StringComparison.OrdinalIgnoreCase));
+            if (staff is not null)
+            {
+                historyWindow?.Close();
+                PickStaff(staff);
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>After an undo from the history window: re-read the open player so the page shows the restored values.</summary>

@@ -53,9 +53,9 @@ public sealed partial class MainWindow
         if (saveButton is not null) saveButton.IsEnabled = total > 0;
         status.Text = total > 0 ? Loc.F("{0} unsaved change(s)", total) : "";
         lastDraftCount = total;
-        if (total > 0) SetActiveTabDirty(true);
-        else RefreshActionBar(playerTabs.FirstOrDefault(t => ReferenceEquals(t.Button, activeEntityButton))?.Dirty == true);
         MarkEditedSection(player, total > 0);
+        if (total > 0) SetActiveTabDirty(true);
+        else SetActiveTabDirty(HasPendingEntityDirty("player"));
     }
 
     /// <summary>
@@ -178,6 +178,9 @@ public sealed partial class MainWindow
             panel.Children.Add(ToolGrid.ToolPair(
                 ToolGrid.ToolButton("Export", () => _ = ExportPlayerAttributesAsync(player), "Export attributes"),
                 ToolGrid.ToolButton("Import", () => _ = ImportPlayerAttributesAsync(player), "Import attributes")));
+            panel.Children.Add(ToolGrid.ToolPair(
+                ToolGrid.ToolButton(Loc.T("Copy Attrs", "Chép chỉ số"), () => _ = CopyPlayerAttributesAsync(player), Loc.T("Copy attributes to clipboard", "Sao chép chỉ số vào clipboard")),
+                ToolGrid.ToolButton(Loc.T("Paste Attrs", "Dán chỉ số"), () => _ = PastePlayerAttributesAsync(player), Loc.T("Paste attributes from clipboard", "Dán chỉ số từ clipboard"))));
         }
 
         TextBlock? selectedCountText = null;
@@ -349,10 +352,13 @@ public sealed partial class MainWindow
                 if (youth.Count == 0) { onStatus?.Invoke(Loc.S("Golden Generation: the club has no youth or reserve players")); return; }
                 int done = 0;
                 var failed = new List<string>();
-                foreach (var p in youth)
+                using (backend.Edits.Group("Players", Loc.S("Bulk Edit"), "Golden Generation"))
                 {
-                    try { RegisterPlayerLabels(p); backend.Edits.Execute("Player", p.DisplayName, "Golden Generation", () => backend.Session.GoldenGeneration(p, lo, hi)); done++; }
-                    catch (Exception ex) { failed.Add($"{p.DisplayName}: {UserMessage.For(ex)}"); }
+                    foreach (var p in youth)
+                    {
+                        try { RegisterPlayerLabels(p); backend.Edits.Execute("Player", p.DisplayName, "Golden Generation", () => backend.Session.GoldenGeneration(p, lo, hi)); done++; }
+                        catch (Exception ex) { failed.Add($"{p.DisplayName}: {UserMessage.For(ex)}"); }
+                    }
                 }
                 onApplied?.Invoke();
                 onStatus?.Invoke(failed.Count == 0
@@ -387,7 +393,7 @@ public sealed partial class MainWindow
     static Control ToolSections(StackPanel panel)
     {
         var columns = new AdaptiveColumns { MaximumColumns = 4, MinimumColumnWidth = 260, Gap = 16 };
-        string title = "Chung"; var body = new StackPanel { Spacing = 6, Margin = new Thickness(12) };
+        string title = Loc.T("General", "Chung"); var body = new StackPanel { Spacing = 6, Margin = new Thickness(12) };
         void Flush()
         {
             if (body.Children.Count == 0) return;

@@ -168,8 +168,12 @@ public sealed class PlayerDraft(PlayerRecord original)
     {
         var rebased = new PlayerDraft(fresh);
         rebased.SetLegend(Legend);
-        rebased.WonderkidTraits = WonderkidTraits;
-        rebased.generatedTraitDraft = generatedTraitDraft;
+        if (Legend is null && WonderkidTraits is { } traits && fresh.PreferredMoveBits is { } freshBits)
+        {
+            ulong desired = traits.Value & PreferredMovesAccess.Editable;
+            rebased.WonderkidTraits = desired == (freshBits & PreferredMovesAccess.Editable) ? null : (freshBits, desired);
+            rebased.generatedTraitDraft = rebased.WonderkidTraits is not null && generatedTraitDraft;
+        }
         foreach (var (field, value) in changes) rebased.Stage(field, value);
         return rebased;
     }

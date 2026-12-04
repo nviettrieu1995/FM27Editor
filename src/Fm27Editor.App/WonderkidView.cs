@@ -10,16 +10,16 @@ namespace Fm27Editor.App;
 public sealed partial class MainWindow
 {
     sealed record WonderkidAttributeRow(string Attribute, int Before, int After);
-    static TextBlock ScoutText(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = UiKit.TextSecondary, Margin = new Thickness(0, 4) };
+    static TextBlock ScoutText(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = UiKit.TextSecondary, Margin = new Thickness(0, UiTokens.SpaceXs) };
     static NumericUpDown ScoutNumber(int min, int max, int value) => new() { Minimum = min, Maximum = max, Value = value, Width = 85, ShowButtonSpinner = false };
-    static Control ScoutField(string name, Control input) => new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 12, 8), Children = { new TextBlock { Text = name, FontSize = 12, Foreground = UiKit.TextMuted }, input } };
+    static Control ScoutField(string name, Control input) => new StackPanel { Spacing = UiTokens.SpaceXs, Margin = new Thickness(0, 0, UiTokens.SpaceMd, UiTokens.SpaceSm), Children = { new TextBlock { Text = name, FontSize = 12, Foreground = UiKit.TextMuted }, input } };
     static void ScoutColumn(DataGrid grid, string label, string binding, double width = 90) =>
         grid.Columns.Add(new DataGridTextColumn { Header = label, Binding = new Binding(binding), Width = new DataGridLength(width) });
 
     Control WonderkidPanel(PlayerRecord player, PlayerDraft draft)
     {
         var current = draft.PreviewPlayer();
-        var panel = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
+        var panel = new StackPanel { Spacing = UiTokens.SpaceSm, Margin = new Thickness(UiTokens.SpaceMd) };
         panel.Children.Add(ScreenLayout.Heading("Make Wonderkid", Loc.T("1. Pick budget and role   →   2. Preview   →   3. Put in draft", "1. Chọn ngân sách và vai trò   →   2. Xem trước   →   3. Đưa vào bản nháp")));
         var settings = WonderkidSettingsStore.Load();
         var level = new ComboBox { ItemsSource = Enum.GetValues<BuffLevel>(), SelectedItem = BuffLevel.Normal, MinWidth = 115 };
@@ -40,7 +40,7 @@ public sealed partial class MainWindow
             roleExplanation.Text = WonderkidRoleGuide.Explain(current, chosen.Definition, pos.Position, (TacticalStyle)tacticalStyle.SelectedItem!);
             var attrs = Enum.GetValues<PlayerAttribute>().ToDictionary(a => a, current.Attribute);
             ulong suggestions = WonderkidGenerator.Traits(0, chosen.Definition, pos.Position, attrs);
-            suggestedTraits.Text = Loc.T("Suggested moves for the role and current attributes: ", "Thói quen gợi ý theo vai trò và chỉ số hiện tại:") + string.Join(", ", Enumerable.Range(0, PreferredMovesAccess.Count).Where(i => (suggestions & (1UL << i)) != 0).Select(PreferredMovesLabels.Display)) + Loc.T(". A random set will recalculate from the new attributes.", ". Bản random sẽ tính lại theo chỉ số mới.");
+            suggestedTraits.Text = Loc.T("Suggested moves for the role and current attributes: ", "Thói quen gợi ý theo vai trò và chỉ số hiện tại: ") + string.Join(", ", Enumerable.Range(0, PreferredMovesAccess.Count).Where(i => (suggestions & (1UL << i)) != 0).Select(PreferredMovesLabels.Display)) + Loc.T(". A random set will recalculate from the new attributes.", ". Bản random sẽ tính lại theo chỉ số mới.");
         }
         void RefreshRoles()
         {
@@ -54,19 +54,19 @@ public sealed partial class MainWindow
         var traits = new CheckBox { Content = Loc.T("Add role-based preferred moves", "Thêm thói quen hợp vai trò"), IsChecked = true, IsEnabled = player.PreferredMoveBits is not null };
         var form = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var c in new[] { ScoutField(Loc.T("Boost level", "Mức buff"), level), ScoutField(Loc.T("CA from", "CA từ"), low), ScoutField(Loc.T("CA to", "CA đến"), high), ScoutField(Loc.T("PA ceiling", "Trần PA"), pa) })
-        { c.Margin = new Thickness(0, 0, 12, 0); form.Children.Add(c); }
+            form.Children.Add(c);
         panel.Children.Add(form);
         panel.Children.Add(new WrapPanel { Children = { ScoutField(Loc.T("Natural position / familiarity", "Vị trí sở trường / độ quen"), position), ScoutField(Loc.T("Duty", "Nhiệm vụ"), duty), ScoutField(Loc.T("Reference tactic style", "Lối đá tham khảo"), tacticalStyle) } });
         panel.Children.Add(ScoutField(Loc.T("Roles — sorted by current fit", "Vai trò — xếp theo độ hợp hiện tại"), role));
         panel.Children.Add(new Expander { Header = Loc.T("See how it works, the attributes and suggested moves", "Xem cách vận hành, chỉ số và thói quen gợi ý"), HorizontalAlignment = HorizontalAlignment.Stretch,
-            Content = new StackPanel { Spacing = 8, Children = { UiKit.Card(Loc.T("How it works and the attributes", "Cách vận hành và bộ chỉ số"), roleExplanation), suggestedTraits } } });
+            Content = new StackPanel { Spacing = UiTokens.SpaceSm, Children = { UiKit.Card("How it works and the attributes", roleExplanation), suggestedTraits } } });
         panel.Children.Add(traits);
         panel.Children.Add(ScoutText(Loc.T("Max CA is capped by PA. Attributes are balanced to the estimated RCA; age, positions and feet stay the same. Pick a role that fits the position. Only Save on the toolbar writes to the game.", "CA tối đa không vượt PA. Chỉ số được cân theo RCA ước tính; giữ nguyên tuổi, vị trí và hai chân. Chọn vai trò hợp với vị trí. Chỉ khi bấm Lưu trên thanh công cụ mới ghi vào game.")));
         var message = ScoutText(""); panel.Children.Add(message);
         var preview = ToolGrid.Create(); preview.Height = 340;
         ScoutColumn(preview, Loc.T("Attribute", "Chỉ số"), "Attribute", 220); ScoutColumn(preview, Loc.T("Now", "Hiện tại"), "Before"); ScoutColumn(preview, Loc.T("Projected", "Dự kiến"), "After");
         var traitText = ScoutText("");
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = UiTokens.SpaceSm };
         var generate = new Button { Content = Loc.T("Random / preview", "Random / xem trước") };
         var stage = new Button { Content = Loc.T("Put in draft", "Đưa vào bản nháp"), IsEnabled = false, Classes = { "accent" } };
         var saveSettings = new Button { Content = Loc.T("Save CA range for this level", "Lưu khoảng CA cho mức này") };

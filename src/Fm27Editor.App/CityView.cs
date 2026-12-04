@@ -76,7 +76,11 @@ internal sealed class CityScreen(IScreenHost host)
                 Children = { Host.Graphics.NationFlag(natRecord?.Id, 14), new TextBlock { Text = nation, FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center } },
             };
             var link = UiKit.MetaLinkButton(content, highlight: true);
-            link.Click += async (_, _) => await Host.OpenNationAsync(c.Nation);
+            link.Click += async (_, _) =>
+            {
+                try { await Host.OpenNationAsync(c.Nation); }
+                catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
+            };
             badges.Children.Add(link);
         }
         else if (!string.IsNullOrEmpty(nation))
@@ -136,12 +140,16 @@ internal sealed class CityScreen(IScreenHost host)
         var change = new Button { Content = Loc.S("Change"), Margin = new Thickness(8, 0, 0, 0) };
         change.Click += async (_, _) =>
         {
-            ulong? chosen = await ChooseLinkAsync(link);
-            if (chosen is not { } target) return;
-            if (target == current) draft.Remove(Key(link)); else draft[Key(link)] = target.ToString(Inv);
-            text.Text = LinkName(link, target);
-            text.Foreground = UiKit.Brush(target != current ? "#C4B5FD" : "#F1F5F9");
-            changed();
+            try
+            {
+                ulong? chosen = await ChooseLinkAsync(link);
+                if (chosen is not { } target) return;
+                if (target == current) draft.Remove(Key(link)); else draft[Key(link)] = target.ToString(Inv);
+                text.Text = LinkName(link, target);
+                text.Foreground = UiKit.Brush(target != current ? "#C4B5FD" : "#F1F5F9");
+                changed();
+            }
+            catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
         };
         return new StackPanel { Orientation = Orientation.Horizontal, Children = { text, change } };
     }

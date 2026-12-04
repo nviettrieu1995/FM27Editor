@@ -32,7 +32,7 @@ internal static class WonderkidRoleGuide
     {
         "AM" => Loc.T("Attacking midfielder", "Tiền vệ tấn công"), "AP" => Loc.T("Advanced playmaker", "Nhạc trưởng dâng cao"), "DLP" => Loc.T("Deep-lying playmaker", "Nhạc trưởng lùi sâu"),
         "CM" => Loc.T("Central midfielder", "Tiền vệ trung tâm"), "DM" => Loc.T("Defensive midfielder", "Tiền vệ phòng ngự"), "BBM" => Loc.T("Box-to-box midfielder", "Tiền vệ con thoi"), "BWM" => Loc.T("Ball-winning midfielder", "Tiền vệ đánh chặn"),
-        "MEZ" => "Mezzala", "CAR" => "Carrilero", "RPM" => Loc.T("Roaming playmaker", "Nhạc trưởng di động"), "REG" => "Regista", "HB" => "Half Back",
+        "MEZ" => "Mezzala", "CAR" => "Carrilero", "RPM" => Loc.T("Roaming playmaker", "Nhạc trưởng di động"), "RGA" => "Regista", "VOL" => "Segundo Volante", "HB" => "Half Back",
         "GK" => Loc.T("Goalkeeper", "Thủ môn"), "SK" => Loc.T("Sweeper keeper", "Thủ môn quét"), "CD" => Loc.T("Centre-back", "Trung vệ"), "BPD" => Loc.T("Ball-playing defender", "Trung vệ chơi bóng"),
         "NCB" => Loc.T("No-nonsense centre-back", "Trung vệ phá bóng"), "WCB" => Loc.T("Wide centre-back", "Trung vệ lệch biên"), "L" => "Libero", "FB" => Loc.T("Full-back", "Hậu vệ biên"), "WB" => Loc.T("Wing-back", "Hậu vệ cánh"),
         "CWB" => Loc.T("Complete wing-back", "Hậu vệ cánh toàn diện"), "IWB" => Loc.T("Inverted wing-back", "Hậu vệ cánh bó vào trong"), "NFB" => Loc.T("No-nonsense full-back", "Hậu vệ biên an toàn"),

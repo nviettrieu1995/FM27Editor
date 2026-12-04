@@ -32,7 +32,7 @@ internal sealed partial class MassEditWindow : Window
     sealed record FieldInput(Kind Kind, int Index, string Label, long Min, long Max, int ModeIndex, long Number);
 
     sealed class FieldRow(Kind kind, int index, string group, string label, long min, long max, ComboBox mode, Control valueControl,
-        Func<long> readValue, Action resetValue)
+        Func<long> readValue, Action resetValue, Action<long>? applyValue = null)
     {
         public Kind Kind { get; } = kind;
         public int Index { get; } = index;
@@ -44,6 +44,11 @@ internal sealed partial class MassEditWindow : Window
         public Control ValueControl { get; } = valueControl;
         public int ModeIndex => Mode.SelectedIndex;
         public long Number => readValue();
+        public void ApplyRecipe(int modeIndex, long number)
+        {
+            Mode.SelectedIndex = Math.Clamp(modeIndex, 0, Math.Max(0, Mode.ItemCount - 1));
+            applyValue?.Invoke(number);
+        }
         public void Reset() { Mode.SelectedIndex = ModeNone; resetValue(); }
     }
 
@@ -57,8 +62,8 @@ internal sealed partial class MassEditWindow : Window
     readonly Dictionary<string, (Button Button, Control Panel)> scopePages = new(StringComparer.Ordinal);
     string scope = "Player";
     readonly List<FieldRow> fields = [];
-    readonly List<CheckBox> presetAll = [];
-    readonly List<CheckBox> presetTu = [];
+    CheckBox? playerPresetAll;
+    CheckBox? playerPresetTu;
     readonly List<CheckBox> moveBoxes = [];
     int[] moveStates = [];
     readonly List<(string Scope, ScrollViewer View)> sectionViews = [];
@@ -68,7 +73,9 @@ internal sealed partial class MassEditWindow : Window
     IReadOnlyList<PlayerRecord>? chosenPlayers;
     bool chosenFromGrid;
     IReadOnlyList<StaffRecord>? chosenStaff;
+    bool chosenStaffFromGrid;
     IReadOnlyList<ClubEntry>? chosenClubs;
+    bool chosenClubsFromGrid;
     IReadOnlyList<NationRecord>? chosenNations;
     NationSearchCriteria? nationCriteria;
     ComboBox? injuryType;
@@ -95,9 +102,20 @@ internal sealed partial class MassEditWindow : Window
         // edit" opens at once instead of re-reading the whole save on every click.
         if (backend.State.Status == ConnectionStatus.Connected) searchData = Task.Run(LoadSearchData);
         Clear();
-        Closed += (_, _) => host.MassEditClosed(this);
+        Fm27Editor.Core.Settings.CurrencySetting.Changed += OnCurrencyChanged;
+        Closed += (_, _) =>
+        {
+            Fm27Editor.Core.Settings.CurrencySetting.Changed -= OnCurrencyChanged;
+            host.MassEditClosed(this);
+        };
         UpdateTarget();
     }
+
+    readonly List<Action> currencyRefreshers = [];
+    void OnCurrencyChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        foreach (var refresh in currencyRefreshers) refresh();
+    });
 
     Control BuildLayout()
     {
@@ -109,8 +127,12 @@ internal sealed partial class MassEditWindow : Window
             if (choosingTargets) return;           // one picker at a time, even while its list is still loading
             choosingTargets = true;
             try { await ChooseTargetsAsync(); }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
             finally { choosingTargets = false; }
         };
+        var recipeBar = BuildRecipeControls();
+        DockPanel.SetDock(recipeBar, Dock.Right);
+        top.Children.Add(recipeBar);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { label, target, choose } };
         top.Children.Add(row);
 
@@ -218,7 +240,7 @@ internal sealed partial class MassEditWindow : Window
         AddHeader(general, "Ability");
         Add(general, Kind.PlayerQuality, (int)PlayerQuality.CurrentAbility, "Ability", "Current Ability", 1, 200);
         Add(general, Kind.PlayerQuality, (int)PlayerQuality.PotentialAbility, "Ability", "Potential Ability", 1, 200);
-        AddCheck(general, "Match CA to PA", out _);
+        AddCheck(general, "Match CA to PA", out playerMatchCaToPa);
         sections.Add(("General", general));
 
         var contract = Panel();
@@ -321,8 +343,8 @@ internal sealed partial class MassEditWindow : Window
         sections.Add(("Preferred Moves", moves));
 
         var presets = Panel();
-        AddPreset(presets, "All-in-one (heal, inspire, bans, withdrawal, tactical familiarity)", presetAll);
-        AddPreset(presets, "Tactical understanding (familiarity and team cohesion to maximum)", presetTu);
+        AddPreset(presets, "All-in-one (heal, inspire, bans, withdrawal, tactical familiarity)", out playerPresetAll);
+        AddPreset(presets, "Tactical understanding (familiarity and team cohesion to maximum)", out playerPresetTu);
         sections.Add(("Presets", presets));
         return sections;
     }
@@ -350,9 +372,6 @@ internal sealed partial class MassEditWindow : Window
         foreach (var role in RoleOrder) Add(others, Kind.StaffDetail, DetailRole + (int)role, "Roles Attributes", StaffDetailsMassEdit.RoleLabel(role), 1, 20);
         sections.Add(("Others", others));
 
-        var presets = Panel();
-        AddPreset(presets, "All-in-one (heal, inspire, bans, withdrawal, tactical familiarity)", presetAll);
-        sections.Add(("Presets", presets));
         return sections;
     }
 
@@ -517,7 +536,7 @@ internal sealed partial class MassEditWindow : Window
         if (rowColumns != "*,150,230") { value.ShowButtonSpinner = false; value.HorizontalContentAlignment = HorizontalAlignment.Right; }
         label = kind == Kind.PlayerAttribute ? Loc.Attribute(label) : kind == Kind.ClubField ? Loc.ClubField(label) : label;
         panel.Children.Add(Row(label, mode, value));
-        var row = new FieldRow(kind, index, group, label, min, max, mode, value, () => (long)(value.Value ?? 0), () => value.Value = initial);
+        var row = new FieldRow(kind, index, group, label, min, max, mode, value, () => (long)(value.Value ?? 0), () => value.Value = initial, v => value.Value = v);
         fields.Add(row);
         mode.SelectionChanged += (_, _) =>
         {
@@ -543,9 +562,21 @@ internal sealed partial class MassEditWindow : Window
             TextConverter = MoneyTextConverter.Instance,
         };
         if (rowColumns != "*,150,230") { value.ShowButtonSpinner = false; value.HorizontalContentAlignment = HorizontalAlignment.Right; }
-        panel.Children.Add(Row(label, mode, value, $" ({Fm27Editor.Core.Settings.CurrencySetting.Current.Symbol})"));
+        var rowGrid = Row(label, mode, value, $" ({Fm27Editor.Core.Settings.CurrencySetting.Current.Symbol})");
+        panel.Children.Add(rowGrid);
+        var labelText = (rowGrid as Grid)?.Children.OfType<TextBlock>().FirstOrDefault();
+        void RefreshMoneyBounds()
+        {
+            MassEditNumberInput.Configure(value, mode.SelectedIndex == ModeChange,
+                Fm27Editor.Core.Settings.CurrencySetting.ToDisplay(min), Fm27Editor.Core.Settings.CurrencySetting.ToDisplay(max));
+            if (labelText is not null)
+                labelText.Text = $"{Loc.S(label)} ({Fm27Editor.Core.Settings.CurrencySetting.Current.Symbol})";
+        }
+        currencyRefreshers.Add(RefreshMoneyBounds);
         var row = new FieldRow(kind, index, group, label, min, max, mode, value,
-            () => Fm27Editor.Core.Settings.CurrencySetting.FromDisplay(value.Value ?? 0), () => value.Value = 0);
+            () => Fm27Editor.Core.Settings.CurrencySetting.FromDisplay(value.Value ?? 0),
+            () => value.Value = 0,
+            v => { RefreshMoneyBounds(); value.Value = Fm27Editor.Core.Settings.CurrencySetting.ToDisplay(v); });
         fields.Add(row);
         mode.SelectionChanged += (_, _) =>
         {
@@ -566,7 +597,9 @@ internal sealed partial class MassEditWindow : Window
         panel.Children.Add(Row(label, mode, choice));
         var codes = options.Select(o => o.Code).ToArray();
         var row = new FieldRow(kind, index, group, label, codes.Min(), codes.Max(), mode, choice,
-            () => choice.SelectedIndex >= 0 ? codes[choice.SelectedIndex] : codes[0], () => choice.SelectedIndex = 0);
+            () => choice.SelectedIndex >= 0 ? codes[choice.SelectedIndex] : codes[0],
+            () => choice.SelectedIndex = 0,
+            v => { int idx = Array.IndexOf(codes, (int)v); choice.SelectedIndex = idx >= 0 ? idx : 0; });
         fields.Add(row);
         mode.SelectionChanged += (_, _) => { choice.IsEnabled = mode.SelectedIndex != ModeNone; MarkDirty(); };
         choice.SelectionChanged += (_, _) => MarkDirty();
@@ -583,19 +616,18 @@ internal sealed partial class MassEditWindow : Window
     {
         box = new CheckBox { Content = Loc.S(label), FontSize = 12.5, Margin = new Thickness(4, 6, 0, 2) };
         box.IsCheckedChanged += (_, _) => MarkDirty();
-        if (label.StartsWith("Match CA", StringComparison.Ordinal)) matchCaToPa.Add(box);
         panel.Children.Add(box);
     }
 
-    void AddPreset(StackPanel panel, string label, List<CheckBox> store)
+    void AddPreset(StackPanel panel, string label, out CheckBox box)
     {
-        var box = new CheckBox { Content = Loc.S(label), FontSize = 12.5, Margin = new Thickness(4, 6, 0, 2) };
+        box = new CheckBox { Content = Loc.S(label), FontSize = 12.5, Margin = new Thickness(4, 6, 0, 2) };
         box.IsCheckedChanged += (_, _) => MarkDirty();
-        store.Add(box);
         panel.Children.Add(box);
     }
 
-    readonly List<CheckBox> matchCaToPa = [];
+    CheckBox? playerMatchCaToPa;
+    CheckBox? coachMatchCaToPa;
     ComboBox? contractType;
     ComboBox? contractStatus;
     ComboBox? clauseType;
@@ -609,7 +641,7 @@ internal sealed partial class MassEditWindow : Window
 
     // What Review copied from the controls on the window thread; the background plan reads only these.
     List<FieldInput> planFields = [];
-    bool planInjuryClear, planPresetAll, planPresetTu, planMatchCaToPa, planRemoveClause;
+    bool planInjuryClear, planPresetAll, planPresetTu, planPlayerMatchCaToPa, planCoachMatchCaToPa, planRemoveClause;
     InjuryType? planInjuryType;
     int planContractStatus, planContractType, planClauseType, planClauseFee;
     int[] planMoveStates = [];
@@ -623,9 +655,10 @@ internal sealed partial class MassEditWindow : Window
         planFields = fields.Select(f => new FieldInput(f.Kind, f.Index, f.Label, f.Min, f.Max, f.ModeIndex, f.Number)).ToList();
         planInjuryClear = injuryClear?.IsChecked == true;
         planInjuryType = (injuryType?.SelectedItem as InjuryChoice)?.Type;
-        planPresetAll = presetAll.Any(c => c.IsChecked == true);
-        planPresetTu = presetTu.Any(c => c.IsChecked == true);
-        planMatchCaToPa = matchCaToPa.Any(c => c.IsChecked == true);
+        planPresetAll = playerPresetAll?.IsChecked == true;
+        planPresetTu = playerPresetTu?.IsChecked == true;
+        planPlayerMatchCaToPa = playerMatchCaToPa?.IsChecked == true;
+        planCoachMatchCaToPa = coachMatchCaToPa?.IsChecked == true;
         planMoveStates = moveStates.ToArray();
         planContractStatus = contractStatus?.SelectedIndex ?? 0;
         planContractType = contractType?.SelectedIndex ?? 0;
@@ -701,10 +734,12 @@ internal sealed partial class MassEditWindow : Window
         {
             case "Coach":
                 chosenStaff = dialog.MatchedStaff;
+                chosenStaffFromGrid = false;
                 SelectScope("Coach");
                 break;
             case "Club":
                 chosenClubs = dialog.MatchedClubs;
+                chosenClubsFromGrid = false;
                 SelectScope("Club");
                 break;
             case "Nation":
@@ -758,6 +793,22 @@ internal sealed partial class MassEditWindow : Window
         chosenPlayers = players.ToArray();
         chosenFromGrid = true;
         ShowScope("Player");
+        UpdateTarget();
+    }
+
+    internal void SetStaffTargets(IReadOnlyList<StaffRecord> staff)
+    {
+        chosenStaff = staff.ToArray();
+        chosenStaffFromGrid = true;
+        ShowScope("Coach");
+        UpdateTarget();
+    }
+
+    internal void SetClubTargets(IReadOnlyList<ClubEntry> clubs)
+    {
+        chosenClubs = clubs.ToArray();
+        chosenClubsFromGrid = true;
+        ShowScope("Club");
         UpdateTarget();
     }
 
@@ -821,13 +872,17 @@ internal sealed partial class MassEditWindow : Window
         }
         if (Scope == "Coach" && chosenStaff is not null)
         {
-            target.Text = Loc.F("{0:N0} staff (Advanced Search)", chosenStaff.Count);
+            target.Text = chosenStaffFromGrid
+                ? Loc.F("{0:N0} staff (selected)", chosenStaff.Count)
+                : Loc.F("{0:N0} staff (Advanced Search)", chosenStaff.Count);
             MarkDirty();
             return;
         }
         if (Scope == "Club" && chosenClubs is not null)
         {
-            target.Text = Loc.F("{0:N0} clubs (Advanced Search)", chosenClubs.Count);
+            target.Text = chosenClubsFromGrid
+                ? Loc.F("{0:N0} clubs (selected)", chosenClubs.Count)
+                : Loc.F("{0:N0} clubs (Advanced Search)", chosenClubs.Count);
             MarkDirty();
             return;
         }
@@ -894,7 +949,12 @@ internal sealed partial class MassEditWindow : Window
 
     void MarkDirty()
     {
-        int changed = fields.Count(f => f.ModeIndex != ModeNone) + presetAll.Count(c => c.IsChecked == true) + presetTu.Count(c => c.IsChecked == true) + moveStates.Count(s => s != 0);
+        int changed = fields.Count(f => f.ModeIndex != ModeNone)
+            + (playerPresetAll?.IsChecked == true ? 1 : 0)
+            + (playerPresetTu?.IsChecked == true ? 1 : 0)
+            + (playerMatchCaToPa?.IsChecked == true ? 1 : 0)
+            + (coachMatchCaToPa?.IsChecked == true ? 1 : 0)
+            + moveStates.Count(s => s != 0);
         if (contractType?.SelectedIndex > 0 || contractStatus?.SelectedIndex > 0) changed++;
         if (clauseType?.SelectedIndex > 0 || removeClause?.IsChecked == true) changed++;
         if (injuryClear?.IsChecked == true) changed++;
@@ -903,13 +963,14 @@ internal sealed partial class MassEditWindow : Window
         apply.IsEnabled = changed > 0 && backend.State.Status == ConnectionStatus.Connected;
     }
 
-    void Clear()
+    void Clear(bool resetRecipeCombo = true)
     {
         foreach (var field in fields) field.Reset();
-        foreach (var box in presetAll) box.IsChecked = false;
-        foreach (var box in presetTu) box.IsChecked = false;
+        if (playerPresetAll is not null) playerPresetAll.IsChecked = false;
+        if (playerPresetTu is not null) playerPresetTu.IsChecked = false;
         for (int i = 0; i < moveBoxes.Count; i++) { moveStates[i] = 0; moveBoxes[i].IsChecked = null; }
-        foreach (var box in matchCaToPa) box.IsChecked = false;
+        if (playerMatchCaToPa is not null) playerMatchCaToPa.IsChecked = false;
+        if (coachMatchCaToPa is not null) coachMatchCaToPa.IsChecked = false;
         if (contractType is not null) contractType.SelectedIndex = 0;
         if (contractStatus is not null) contractStatus.SelectedIndex = 0;
         if (clauseType is not null) clauseType.SelectedIndex = 0;
@@ -917,6 +978,16 @@ internal sealed partial class MassEditWindow : Window
         if (removeClause is not null) removeClause.IsChecked = false;
         if (injuryClear is not null) injuryClear.IsChecked = false;
         if (injuryType is not null) injuryType.SelectedIndex = 0;
+        if (resetRecipeCombo)
+        {
+            syncingRecipe = true;
+            try
+            {
+                if (recipeCombo is not null) recipeCombo.SelectedItem = null;
+                if (recipeDeleteBtn is not null) recipeDeleteBtn.IsEnabled = false;
+            }
+            finally { syncingRecipe = false; }
+        }
         MarkDirty();
     }
 
@@ -925,5 +996,169 @@ internal sealed partial class MassEditWindow : Window
         long after = MassEditValue.Resolve(mode, before, row.Number, row.Min, row.Max);
         if (after < row.Min || after > row.Max) throw new ArgumentOutOfRangeException(nameof(row.Number), after, Loc.F("{0} must be between {1} and {2}", Loc.S(row.Label), row.Min, row.Max));
         return after;
+    }
+
+    ComboBox? recipeCombo;
+    Button? recipeDeleteBtn;
+    bool syncingRecipe;
+
+    Control BuildRecipeControls()
+    {
+        recipeCombo = new ComboBox { Width = 200, FontSize = 12.5, PlaceholderText = Loc.T("Recipes…", "Công thức mẫu…") };
+        var saveBtn = new Button { Content = Loc.T("Save…", "Lưu…"), FontSize = 12.5, Height = 26, MinHeight = 26, Padding = new Thickness(10, 0) };
+        recipeDeleteBtn = new Button { Content = Loc.S("Delete"), FontSize = 12.5, Height = 26, MinHeight = 26, Padding = new Thickness(10, 0), IsEnabled = false };
+
+        void RefreshList(string? selectName = null)
+        {
+            syncingRecipe = true;
+            try
+            {
+                var items = MassEditRecipeStore.LoadAll();
+                recipeCombo.ItemsSource = items;
+                recipeCombo.SelectedItem = selectName is null
+                    ? null
+                    : items.FirstOrDefault(r => !r.IsBuiltIn && string.Equals(r.Name, selectName, StringComparison.OrdinalIgnoreCase))
+                      ?? items.FirstOrDefault(r => string.Equals(r.Name, selectName, StringComparison.OrdinalIgnoreCase));
+                recipeDeleteBtn.IsEnabled = recipeCombo.SelectedItem is MassEditRecipe { IsBuiltIn: false };
+            }
+            finally { syncingRecipe = false; }
+        }
+        RefreshList();
+
+        recipeCombo.SelectionChanged += (_, _) =>
+        {
+            recipeDeleteBtn.IsEnabled = recipeCombo.SelectedItem is MassEditRecipe { IsBuiltIn: false };
+            if (syncingRecipe || recipeCombo.SelectedItem is not MassEditRecipe recipe) return;
+            ApplyRecipe(recipe);
+        };
+
+        saveBtn.Click += async (_, _) =>
+        {
+            var name = await PromptRecipeNameAsync();
+            if (string.IsNullOrWhiteSpace(name)) return;
+            var current = CaptureCurrentRecipe(name.Trim());
+            var updated = MassEditRecipeStore.Upsert(MassEditRecipeStore.LoadUserRecipes(), current);
+            MassEditRecipeStore.SaveUserRecipes(updated);
+            RefreshList(current.Name);
+            status.Text = Loc.T($"Saved recipe \"{current.Name}\"", $"Đã lưu công thức \"{current.Name}\"");
+        };
+
+        recipeDeleteBtn.Click += (_, _) =>
+        {
+            if (recipeCombo.SelectedItem is not MassEditRecipe { IsBuiltIn: false } chosen) return;
+            var updated = MassEditRecipeStore.Remove(MassEditRecipeStore.LoadUserRecipes(), chosen.Name);
+            MassEditRecipeStore.SaveUserRecipes(updated);
+            RefreshList();
+            status.Text = Loc.T($"Deleted recipe \"{chosen.Name}\"", $"Đã xóa công thức \"{chosen.Name}\"");
+        };
+
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Margin = new Thickness(12, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { new TextBlock { Text = Loc.T("Recipe", "Công thức"), Foreground = UiKit.TextMuted, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center }, recipeCombo, saveBtn, recipeDeleteBtn },
+        };
+    }
+
+    MassEditRecipe CaptureCurrentRecipe(string name) => new(
+        name,
+        Scope,
+        fields.Where(f => f.ModeIndex != ModeNone)
+            .Select(f => new MassEditFieldRecipe(f.Kind.ToString(), f.Index, f.ModeIndex, f.Number))
+            .ToArray(),
+        IsBuiltIn: false,
+        PlayerPresetAll: playerPresetAll?.IsChecked == true,
+        PlayerPresetTu: playerPresetTu?.IsChecked == true,
+        PlayerMatchCaToPa: playerMatchCaToPa?.IsChecked == true,
+        CoachMatchCaToPa: coachMatchCaToPa?.IsChecked == true,
+        InjuryClear: injuryClear?.IsChecked == true,
+        ContractTypeIndex: contractType?.SelectedIndex ?? 0,
+        ContractStatusIndex: contractStatus?.SelectedIndex ?? 0,
+        ClauseTypeIndex: clauseType?.SelectedIndex ?? 0,
+        ClauseFee: (int)(clauseFee?.Value ?? 0),
+        RemoveClause: removeClause?.IsChecked == true,
+        MoveStates: moveStates.Any(s => s != 0) ? moveStates.ToArray() : null);
+
+    void ApplyRecipe(MassEditRecipe recipe)
+    {
+        if (recipe.Scope == "Club" && backend.State.Status != ConnectionStatus.Connected)
+        {
+            syncingRecipe = true;
+            try
+            {
+                if (recipeCombo is not null) recipeCombo.SelectedItem = null;
+                if (recipeDeleteBtn is not null) recipeDeleteBtn.IsEnabled = false;
+            }
+            finally { syncingRecipe = false; }
+            status.Text = Loc.S("Load a save first.");
+            return;
+        }
+        bool hadClubFields = fields.Any(f => f.Kind is Kind.ClubField or Kind.StadiumField);
+        if (recipe.Scope == "Club" && !hadClubFields && scopePages.TryGetValue("Club", out var clubPage))
+        {
+            var freshClubPanel = ScopePanel(BuildClubSections());
+            scopePages["Club"] = (clubPage.Button, freshClubPanel);
+        }
+        Clear(resetRecipeCombo: false);
+        ShowScope(recipe.Scope);
+        foreach (var item in recipe.Fields)
+        {
+            if (!Enum.TryParse<Kind>(item.Kind, out var kind)) continue;
+            var match = fields.FirstOrDefault(f => f.Kind == kind && f.Index == item.Index);
+            match?.ApplyRecipe(item.ModeIndex, item.Number);
+        }
+        if (playerPresetAll is not null) playerPresetAll.IsChecked = recipe.PlayerPresetAll;
+        if (playerPresetTu is not null) playerPresetTu.IsChecked = recipe.PlayerPresetTu;
+        if (playerMatchCaToPa is not null) playerMatchCaToPa.IsChecked = recipe.PlayerMatchCaToPa;
+        if (coachMatchCaToPa is not null) coachMatchCaToPa.IsChecked = recipe.CoachMatchCaToPa;
+        if (injuryClear is not null) injuryClear.IsChecked = recipe.InjuryClear;
+        if (contractType is not null && recipe.ContractTypeIndex < contractType.ItemCount) contractType.SelectedIndex = Math.Max(0, recipe.ContractTypeIndex);
+        if (contractStatus is not null && recipe.ContractStatusIndex < contractStatus.ItemCount) contractStatus.SelectedIndex = Math.Max(0, recipe.ContractStatusIndex);
+        if (clauseType is not null && recipe.ClauseTypeIndex < clauseType.ItemCount) clauseType.SelectedIndex = Math.Max(0, recipe.ClauseTypeIndex);
+        if (clauseFee is not null) clauseFee.Value = recipe.ClauseFee;
+        if (removeClause is not null) removeClause.IsChecked = recipe.RemoveClause;
+        if (recipe.MoveStates is { } savedMoves)
+        {
+            int n = Math.Min(savedMoves.Length, moveBoxes.Count);
+            for (int i = 0; i < n; i++)
+            {
+                int state = Math.Clamp(savedMoves[i], 0, 2);
+                moveStates[i] = state;
+                moveBoxes[i].IsChecked = state switch { 1 => false, 2 => true, _ => null };
+            }
+        }
+        MarkDirty();
+        status.Text = Loc.T($"Loaded recipe \"{recipe.Name}\"", $"Đã nạp công thức \"{Loc.S(recipe.Name)}\"");
+    }
+
+    async Task<string?> PromptRecipeNameAsync()
+    {
+        string? result = null;
+        var input = new TextBox { Watermark = Loc.T("Recipe name…", "Tên công thức…"), Height = 28 };
+        var ok = new Button { Content = Loc.S("Save"), Classes = { "accent" }, IsDefault = true };
+        var cancel = new Button { Content = Loc.S("Cancel") };
+        var dlg = new Window
+        {
+            Title = Loc.T("Save Mass Edit Recipe", "Lưu công thức Mass Edit"),
+            Width = 360, SizeToContent = SizeToContent.Height, CanResize = false,
+            Background = UiKit.WindowBg, Foreground = UiKit.TextPrimary,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(16), Spacing = 10,
+                Children =
+                {
+                    new TextBlock { Text = Loc.T("Enter a name for this Mass Edit recipe:", "Nhập tên cho công thức Mass Edit này:"), FontSize = 12.5 },
+                    input,
+                    new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { cancel, ok } },
+                },
+            },
+        };
+        cancel.Click += (_, _) => dlg.Close();
+        ok.Click += (_, _) => { if (!string.IsNullOrWhiteSpace(input.Text)) { result = input.Text.Trim(); dlg.Close(); } };
+        await dlg.ShowDialog(this);
+        return result;
     }
 }

@@ -38,12 +38,20 @@ public sealed partial class MainWindow
         var setup = new Button { Content = Loc.T("Settings…", "Thiết lập…") };
         setup.Click += async (_, _) =>
         {
-            if (await EditGeneratorAsync(player, settings) is not { } chosen) return;
-            settings = chosen; generatorSettings[player.Address] = chosen; summary.Text = GeneratorSummary(chosen);
+            try
+            {
+                if (await EditGeneratorAsync(player, settings) is not { } chosen) return;
+                settings = chosen; generatorSettings[player.Address] = chosen; summary.Text = GeneratorSummary(chosen);
+            }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
         var legend = new Button { Content = Loc.T("Like a legend…", "Giống huyền thoại…"), IsEnabled = canWrite };
         ToolTip.SetTip(legend, Loc.T("Copies a legend's attributes, positions, personality, CA/PA and preferred moves. Height and appearance stay the same.", "Chép chỉ số, vị trí, tính cách, CA/PA và thói quen thi đấu của một huyền thoại. Chiều cao và ngoại hình giữ nguyên."));
-        legend.Click += async (_, _) => await PickLegendAsync(player, draft);
+        legend.Click += async (_, _) =>
+        {
+            try { await PickLegendAsync(player, draft); }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
+        };
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto"), ColumnSpacing = 10 };
         var title = new TextBlock { Text = Loc.T("Generate", "Tạo chỉ số"), FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(title);

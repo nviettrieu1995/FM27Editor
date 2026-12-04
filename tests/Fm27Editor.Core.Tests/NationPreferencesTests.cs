@@ -434,7 +434,7 @@ public class NationPreferencesTests
         var fresh = access.Read(nation, []);
         Assert.Equal(2, fresh.Count);
         access.Remove(fresh[0], 0xF0);
-        Assert.Equal(1, access.Read(nation, []).Count);
+        Assert.Single(access.Read(nation, []));
         Assert.Throws<StaleObjectException>(() => access.Remove(fresh[0], 0xF0));
 
         // Empty vector: England's continents list starts at 0/0/0, so adding must allocate and repoint the header.

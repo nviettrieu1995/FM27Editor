@@ -301,11 +301,15 @@ public sealed partial class MainWindow
         var nationPick = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Content = player.Nationality?.DisplayName ?? Loc.S("Choose nation…") };
         nationPick.Click += async (_, _) =>
         {
-            var chosen = await PickerDialog.Show<NationRecord>(this, Loc.S("Choose nationality"), q => nations.Where(n => PickerSearch.Hit(q, n.DisplayName, n.ShortName)).Select(n => (n.DisplayName, n)).ToList());
-            if (chosen is null) return;
-            chosenNation = chosen;
-            nationPick.Content = chosen.DisplayName;
-            Refresh();
+            try
+            {
+                var chosen = await PickerDialog.Show<NationRecord>(this, Loc.S("Choose nationality"), q => nations.Where(n => PickerSearch.Hit(q, n.DisplayName, n.ShortName)).Select(n => (n.DisplayName, n)).ToList());
+                if (chosen is null) return;
+                chosenNation = chosen;
+                nationPick.Content = chosen.DisplayName;
+                Refresh();
+            }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
         checks.Add(() => chosenNation is { } pickedNation && pickedNation.Address != (player.Nationality?.Address ?? 0));
         Row("Nationality", nationPick);
@@ -318,15 +322,21 @@ public sealed partial class MainWindow
         var cityPick = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Content = city is null ? Loc.S("Choose city…") : CityLabel(city) };
         cityPick.Click += async (_, _) =>
         {
-            cityCatalogue ??= cities.LoadAll();
-            var choices = cityCatalogue.Select(c => new RelationTarget(CityLabel(c), c.Address)).ToList();
-            var chosen = await PickerDialog.Show<RelationTarget>(this, Loc.S("Choose city of birth"), q => choices.Where(t => PickerSearch.Hit(q, t.Label)).Select(t => (t.Label, t)).ToList());
-            if (chosen is null) return;
-            chosenCity = chosen;
-            cityPick.Content = chosen.Label;
-            Refresh();
+            cityPick.IsEnabled = false;
+            try
+            {
+                cityCatalogue ??= await Task.Run(() => cities.LoadAll());
+                var choices = cityCatalogue.Select(c => new RelationTarget(CityLabel(c), c.Address)).ToList();
+                var chosen = await PickerDialog.Show<RelationTarget>(this, Loc.S("Choose city of birth"), q => choices.Where(t => PickerSearch.Hit(q, t.Label)).Select(t => (t.Label, t)).ToList());
+                if (chosen is null) return;
+                chosenCity = chosen;
+                cityPick.Content = chosen.Label;
+                Refresh();
+            }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
+            finally { cityPick.IsEnabled = true; }
         };
-        checks.Add(() => chosenCity?.Address != cityBefore);
+        checks.Add(() => chosenCity is { } picked && picked.Address != cityBefore);
         if (session.Profile.Cities is not null)
             Row("City Of Birth", cityPick);
 
@@ -340,9 +350,9 @@ public sealed partial class MainWindow
         TextBox? days = null;
         long arrivedRaw = 0;
         int? daysBefore = null;
-        if (today is { } now && values.TryGetValue(PlayerField.ArrivedInCountry, out arrivedRaw) && arrivedRaw != 0)
+        if (today is { } now && values.TryGetValue(PlayerField.ArrivedInCountry, out arrivedRaw)
+            && Fm27Editor.Core.Clubs.SquadComplianceAnalyzer.DecodeArrivedInCountry(arrivedRaw) is { } arrived)
         {
-            var arrived = new DateOnly((int)(arrivedRaw / 10000), (int)(arrivedRaw / 100 % 100), (int)(arrivedRaw % 100));
             daysBefore = now.DayNumber - arrived.DayNumber;
             days = new TextBox { HorizontalAlignment = HorizontalAlignment.Stretch, Text = daysBefore.Value.ToString(Inv), HorizontalContentAlignment = HorizontalAlignment.Right };
             days.TextChanged += (_, _) => Refresh();
@@ -371,19 +381,19 @@ public sealed partial class MainWindow
             Row("Planned Retirement", new TextBlock { Text = retirementDate, VerticalAlignment = VerticalAlignment.Center });
         }
 
-        Control? SectionCard(string key, string en, string vi) => sections.TryGetValue(key, out var s) ? UiKit.Card(Loc.T(en, vi), s) : null;
+        Control? SectionCard(string key, string titleKey) => sections.TryGetValue(key, out var s) ? UiKit.Card(titleKey, s) : null;
         var topCards = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 300, Gap = 12 };
         var midCards = new AdaptiveColumns { MaximumColumns = 2, MinimumColumnWidth = 300, Gap = 12 };
-        foreach (var (host, key, en, vi) in new[] {
-            (topCards, "Identity", "Identity", "Lý lịch"), (topCards, "Character", "Character & build", "Tính cách & thể hình"),
-            (midCards, "International", "International", "Đội tuyển quốc gia"), (midCards, "Club", "Club", "CLB") })
-            if (SectionCard(key, en, vi) is { } card) host.Children.Add(card);
+        foreach (var (host, key, titleKey) in new[] {
+            (topCards, "Identity", "Identity"), (topCards, "Character", "Character & build"),
+            (midCards, "International", "International"), (midCards, "Club", "Club") })
+            if (SectionCard(key, titleKey) is { } card) host.Children.Add(card);
         rowsStack.Spacing = 12;
         rowsStack.Children.Add(topCards);
-        if (SectionCard("Reputation", "Reputation", "Danh tiếng") is { } repCard) rowsStack.Children.Add(repCard);
+        if (SectionCard("Reputation", "Reputation") is { } repCard) rowsStack.Children.Add(repCard);
         rowsStack.Children.Add(midCards);
-        if (SectionCard("Appearance", "Appearance", "Ngoại hình") is { } lookCard) rowsStack.Children.Add(lookCard);
-        if (SectionCard("Other", "Other", "Thông tin khác") is { } otherCard) rowsStack.Children.Add(otherCard);
+        if (SectionCard("Appearance", "Appearance") is { } lookCard) rowsStack.Children.Add(lookCard);
+        if (SectionCard("Other", "Other") is { } otherCard) rowsStack.Children.Add(otherCard);
         panel.Children.Add(rowsStack);
         bool SaveInformation()
         {

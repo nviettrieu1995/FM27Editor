@@ -1,6 +1,8 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Fm27Editor.Core.Game;
 using Fm27Editor.Core.Nations;
@@ -91,6 +93,14 @@ public sealed partial class MainWindow
         {
             if (UiKit.OnRow(e) && grid.SelectedItem is StaffListRow r) OpenClubStaff(r.Staff);
         };
+        grid.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.Enter && grid.SelectedItem is StaffListRow r)
+            {
+                OpenClubStaff(r.Staff);
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
 
         var count = new TextBlock { FontSize = 12, Foreground = UiKit.Brush("#94A3B8"), Margin = new Thickness(1, -2, 0, 4) };
         StaffRecord[] Chosen() => rows.Where(r => !excluded.Contains(r.Staff.Address)).Select(r => r.Staff).ToArray();

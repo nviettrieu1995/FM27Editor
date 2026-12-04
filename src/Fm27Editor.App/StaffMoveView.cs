@@ -55,7 +55,8 @@ public sealed partial class MainWindow
         }
         void UpdateStaff(StaffRecord before)
         {
-            var fresh = session.Staff.Reload(before.Address) ?? throw new InvalidOperationException(Loc.S("Staff no longer readable"));
+            ulong address = session.Profile.Staff?.DirectStaffVector == true && before.StaffAddress != 0 ? before.StaffAddress : before.Address;
+            _ = session.Staff.Reload(address) ?? throw new InvalidOperationException(Loc.S("Staff no longer readable"));
             staffScreen.ReloadOpen();
             staffScreen.RefreshFilters(showAllClubs: true);
         }
@@ -156,6 +157,7 @@ public sealed partial class MainWindow
                     error.IsVisible = true;
                     return;
                 }
+                if (task.IsCanceled) return;
                 clubCache = all = task.Result;
                 Filter();
             }));
@@ -164,13 +166,17 @@ public sealed partial class MainWindow
 
         pickClub.Click += async (_, _) =>
         {
-            var choices = all.Where(c => c.Address != staff.Club?.Address && c.Id is > 0 && c.Gender != Fm27Editor.Core.Offsets.Gender.Women)
-                .OrderBy(c => c.DisplayName).Select(c => new ClubOption(c)).ToList();
-            var chosen = await PickerDialog.Show<ClubOption>(this, Loc.S("Choose destination club"), q => choices.Where(o => PickerSearch.Hit(q, o.Club.DisplayName, o.Club.ShortName, o.Club.Id)).Select(o => (o.Club.DisplayName, o)).ToList());
-            if (chosen is null) return;
-            chosenClub = chosen;
-            pickClub.Content = chosen.Club.DisplayName;
-            Replan();
+            try
+            {
+                var choices = all.Where(c => c.Address != staff.Club?.Address && c.Id is > 0 && c.Gender != Fm27Editor.Core.Offsets.Gender.Women)
+                    .OrderBy(c => c.DisplayName).Select(c => new ClubOption(c)).ToList();
+                var chosen = await PickerDialog.Show<ClubOption>(this, Loc.S("Choose destination club"), q => choices.Where(o => PickerSearch.Hit(q, o.Club.DisplayName, o.Club.ShortName, o.Club.Id)).Select(o => (o.Club.DisplayName, o)).ToList());
+                if (chosen is null) return;
+                chosenClub = chosen;
+                pickClub.Content = chosen.Club.DisplayName;
+                Replan();
+            }
+            catch (Exception ex) { error.Text = UserMessage.For(ex); error.IsVisible = true; }
         };
         var curRow = new DockPanel { LastChildFill = true };
         var curVal = new TextBlock { Text = staff.Club?.DisplayName ?? Loc.S("None"), FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextPrimary };

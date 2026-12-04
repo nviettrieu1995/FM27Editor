@@ -2,8 +2,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Fm27Editor.Core.Game;
 using Fm27Editor.Core.History;
 using Fm27Editor.Core.Staff;
@@ -36,6 +40,7 @@ internal interface IStaffPanels
     Control Formations(StaffRecord staff);
     Control Tendencies(StaffRecord staff);
     Control Move(StaffRecord staff);
+    void MassEditStaff(IReadOnlyList<StaffRecord> staff) { }
 }
 
 /// <summary>Staff: the list with club and job filters, and a tab per member with attributes, contract, knowledge and the rest.</summary>
@@ -45,24 +50,85 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
     const string AllClubs = "All clubs", AllJobs = "All jobs";
     const string InterestedUnlockable = "unlock:All Players Interested", UnsackableUnlockable = "unlock:Become Unsackable";
 
-    /// <summary>Freeze / Unfreeze for every staff member selected in the list, as one history entry.</summary>
+    /// <summary>Freeze / Unfreeze, Contract actions, and Mass Edit for every staff member selected in the list.</summary>
     protected override IEnumerable<(string Label, Action<IReadOnlyList<StaffRecord>> Run)> ContextActions()
     {
-        if (Host.Backend.Freezer is not { } freezer) yield break;
-        yield return ("Freeze", targets => Bulk("Freeze", targets, s => freezer.SetStaff(s, FrozenStaff.AllAttributes(s))));
-        yield return ("Unfreeze", targets => Bulk("Unfreeze", targets, s => freezer.RemoveStaff(s.Id)));
+        if (Host.Backend.SaveChanged) yield break;
+        bool writable = Host.Backend.State.Status == ConnectionStatus.Connected && Host.Backend.Session.CanWrite;
+        if (writable && Host.Backend.Freezer is { } freezer)
+        {
+            yield return ("Freeze", targets => Bulk("Freeze", targets, s => freezer.SetStaff(s, FrozenStaff.AllAttributes(s))));
+            yield return ("Unfreeze", targets => BulkToggle("Unfreeze", targets, s =>
+            {
+                if (!freezer.Staff.Any(fs => fs.Id == s.Id)) return false;
+                freezer.RemoveStaff(s.Id);
+                return true;
+            }));
+        }
+        if (writable)
+        {
+            yield return (Loc.T("Contract: Renew 4 Years", "Hợp đồng: Gia hạn 4 năm"), targets => BulkContract("Renew for 4 Years", targets, (sc, s, c) =>
+            {
+                var today = Host.Backend.GameDate ?? Host.Backend.Session.ReadGameDate() ?? throw new InvalidOperationException(Loc.S("No game date"));
+                sc.Renew(s, c, 4, today);
+            }));
+            yield return (Loc.T("Contract: +1 Year", "Hợp đồng: +1 năm"), targets => BulkContract("+1 Year", targets, (sc, s, c) => sc.ShiftExpiry(s, c, 1)));
+            yield return (Loc.T("Contract: −1 Year", "Hợp đồng: −1 năm"), targets => BulkContract("−1 Year", targets, (sc, s, c) => sc.ShiftExpiry(s, c, -1)));
+            yield return (Loc.T("Contract: Make it Expire", "Hợp đồng: Làm hết hạn"), targets => BulkContract("Make it Expire", targets, (sc, s, c) =>
+            {
+                var today = Host.Backend.GameDate ?? Host.Backend.Session.ReadGameDate() ?? throw new InvalidOperationException(Loc.S("No game date"));
+                sc.Expire(s, c, today);
+            }));
+        }
+        yield return ("Mass Edit…", targets => panels.MassEditStaff(targets));
     }
 
     void Bulk(string label, IReadOnlyList<StaffRecord> targets, Action<StaffRecord> op)
+        => BulkToggle(label, targets, s => { op(s); return true; });
+
+    void BulkToggle(string label, IReadOnlyList<StaffRecord> targets, Func<StaffRecord, bool> op)
+    {
+        int changed = 0, unchanged = 0;
+        var failed = new List<string>();
+        using (Host.Backend.Edits.Group("Staff", Loc.S("Bulk Edit"), Loc.S(label)))
+            foreach (var s in targets.DistinctBy(x => x.Address))
+            {
+                try
+                {
+                    bool did = false;
+                    Host.Backend.Edits.Execute(() => did = op(s));
+                    if (did) changed++;
+                    else unchanged++;
+                }
+                catch (Exception ex) { failed.Add($"{s.DisplayName}: {UserMessage.For(ex)}"); }
+            }
+        Host.SetStatus(failed.Count > 0
+            ? Loc.F("{0}: {1:N0} ok, {2:N0} failed ({3})", Loc.S(label), changed, failed.Count, string.Join("; ", failed.Take(3)))
+            : changed == 0
+                ? Loc.F("Nothing changed ({0:N0} checked)", unchanged)
+                : Loc.F("{0}: applied to {1:N0} staff", Loc.S(label), changed));
+    }
+
+    void BulkContract(string label, IReadOnlyList<StaffRecord> targets, Action<StaffContractAccess, StaffRecord, Fm27Editor.Core.Players.OfferContract> op)
     {
         int done = 0;
         var failed = new List<string>();
+        var sc = Host.Backend.Session.StaffContracts;
         using (Host.Backend.Edits.Group("Staff", Loc.S("Bulk Edit"), Loc.S(label)))
-            foreach (var s in targets)
+        {
+            foreach (var s in targets.DistinctBy(x => x.Address))
             {
-                try { Host.Backend.Edits.Execute(() => op(s)); done++; }
+                try
+                {
+                    var contract = sc.Read(s) ?? throw new InvalidOperationException(Loc.S("No active contract"));
+                    Host.Backend.Edits.Execute("Staff", s.DisplayName, Loc.S(label), () => op(sc, s, contract));
+                    done++;
+                }
                 catch (Exception ex) { failed.Add($"{s.DisplayName}: {UserMessage.For(ex)}"); }
             }
+        }
+        if (done > 0 && IsDetailShown && Selected is { } current && targets.Any(t => t.Address == current.Address))
+            ReloadOpen();
         Host.SetStatus(failed.Count == 0
             ? Loc.F("{0}: applied to {1:N0} staff", Loc.S(label), done)
             : Loc.F("{0}: {1:N0} ok, {2:N0} failed ({3})", Loc.S(label), done, failed.Count, string.Join("; ", failed.Take(3))));
@@ -223,11 +289,13 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
     protected override string NameOf(StaffRecord record) => record.DisplayName;
     protected override StaffDraft NewDraft() => new();
     protected override bool HasChanges(StaffRecord record, StaffDraft draft) => draft.Changes.Count > 0;
+    static ulong ReloadAddress(GameSession session, StaffRecord record) =>
+        session.Profile.Staff?.DirectStaffVector == true && record.StaffAddress != 0 ? record.StaffAddress : record.Address;
+
     protected override StaffRecord? Reload(StaffRecord record)
     {
         var session = Host.Backend.Session;
-        ulong address = record.Kind.Manager && session.Profile.Staff?.DirectStaffVector == true ? record.StaffAddress : record.Address;
-        return session.Staff.Reload(address) is { } fresh && fresh.Id == record.Id ? fresh : null;
+        return session.Staff.Reload(ReloadAddress(session, record)) is { } fresh && fresh.Id == record.Id ? fresh : null;
     }
     protected override StaffRow Refresh(StaffRow row, StaffRecord fresh) =>
         row with { Staff = fresh, CA = fresh.CurrentAbility, PA = fresh.PotentialAbility, Club = fresh.Club?.DisplayName ?? "", Job = StaffLabels.Job(fresh.JobCode) };
@@ -247,7 +315,7 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
             if (interested.HasValue || unsackable.HasValue)
                 w.SetManagerUnlockables(s with { ManagerUnlockables = unlockableBaseline }, interested, unsackable);
             foreach (var (key, value) in v.Where(kv => kv.Key.StartsWith("attr:", StringComparison.Ordinal)))
-                { var attribute = Enum.Parse<StaffAttribute>(key[5..]); w.SetAttribute(s, attribute, value); if (Host.Backend.Session.Staff.Reload(s.Address) is { } written) Host.Backend.AcceptFrozenStaffEdit(written, attribute); }
+                { var attribute = Enum.Parse<StaffAttribute>(key[5..]); w.SetAttribute(s, attribute, value); if (Reload(s) is { } written) Host.Backend.AcceptFrozenStaffEdit(written, attribute); }
             foreach (var (key, value) in v.Where(kv => kv.Key.StartsWith("mgr:", StringComparison.Ordinal)))
                 w.SetManagerAttribute(s, Enum.Parse<ManagerAttribute>(key[4..]), value);
             foreach (var (key, value) in v.Where(kv => kv.Key.StartsWith("pers:", StringComparison.Ordinal)))
@@ -261,14 +329,14 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
             // and Motivating, so each one is planned on what the previous one wrote (FMRTE's "Set to" rule).
             foreach (var (key, half) in v.Where(kv => kv.Key.StartsWith("train:", StringComparison.Ordinal)))
             {
-                var fresh = Host.Backend.Session.Staff.Reload(s.Address) ?? throw new Fm27Editor.Core.Players.StaleObjectException(Loc.S("Staff member is gone"));
+                var fresh = Reload(s) ?? throw new Fm27Editor.Core.Players.StaleObjectException(Loc.S("Staff member is gone"));
                 foreach (var change in StaffDetailsMassEdit.Training([fresh], Enum.Parse<TrainingCategory>(key[6..]), Fm27Editor.Core.Players.MassEditMode.Set, half / 2.0, w))
                     StaffDetailsMassEdit.Apply(change, Host.Backend.Session.Staff);
             }
             if (v.ContainsKey("CA") || v.ContainsKey("PA"))
             {
                 w.SetAbility(s, v.GetValueOrDefault("CA", s.CurrentAbility), v.GetValueOrDefault("PA", s.PotentialAbility));
-                if (Host.Backend.Session.Staff.Reload(s.Address) is { } withAbility) Host.Backend.AcceptFrozenStaffAbility(withAbility);
+                if (Reload(s) is { } withAbility) Host.Backend.AcceptFrozenStaffAbility(withAbility);
             }
             if (v.Keys.Any(k => k.StartsWith("rep:", StringComparison.Ordinal)))
                 w.SetReputation(s, v.GetValueOrDefault("rep:Home", s.HomeReputation), v.GetValueOrDefault("rep:Current", s.CurrentReputation),
@@ -281,6 +349,8 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
     protected override void BuildEditor(StaffRecord s, StaffDraft draft, Action changed)
     {
         Action? refreshRca = null;
+        Action? syncSectionSaves = null;
+        void NotifyChanged() { changed(); syncSectionSaves?.Invoke(); }
         TextBox Box(string key, string original, double width = 48)
         {
             bool isRating20 = key.StartsWith("attr:", StringComparison.Ordinal) || key.StartsWith("pers:", StringComparison.Ordinal) || key.StartsWith("role:", StringComparison.Ordinal);
@@ -311,7 +381,7 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
             {
                 if (box.Text == original) draft.Changes.Remove(key); else draft.Changes[key] = box.Text ?? "";
                 ApplyRatingChrome();
-                changed();
+                NotifyChanged();
                 if (isRating20) refreshRca?.Invoke();
             };
             return box;
@@ -364,7 +434,11 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
         {
             badges.Children.Add(UiKit.MetaDot());
             var clubLink = UiKit.MetaLinkButton(club.DisplayName);
-            clubLink.Click += async (_, _) => await Host.OpenClubAsync(club.Address);
+            clubLink.Click += async (_, _) =>
+            {
+                try { await Host.OpenClubAsync(club.Address); }
+                catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
+            };
             badges.Children.Add(clubLink);
         }
         if (s.Nationality is { } nat && !string.IsNullOrEmpty(nat.DisplayName))
@@ -379,7 +453,11 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
                 Children = { Host.Graphics.NationFlag(natId, 14), new TextBlock { Text = nat.DisplayName, FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center } },
             };
             var natLink = UiKit.MetaLinkButton(content);
-            natLink.Click += async (_, _) => await Host.OpenNationAsync(nat.Address);
+            natLink.Click += async (_, _) =>
+            {
+                try { await Host.OpenNationAsync(nat.Address); }
+                catch (Exception ex) { Host.SetStatus(UserMessage.For(ex)); }
+            };
             badges.Children.Add(natLink);
         }
 
@@ -468,7 +546,7 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
                 if (box.SelectedIndex < 0) return;
                 string code = ((int)options[box.SelectedIndex].Value).ToString(Inv);
                 if (code == original) draft.Changes.Remove("license"); else draft.Changes["license"] = code;
-                changed();
+                NotifyChanged();
             };
             return box;
         }
@@ -494,7 +572,7 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
                     bool enabled = check.IsChecked == true;
                     if (enabled == original) draft.Changes.Remove(key);
                     else draft.Changes[key] = enabled ? "1" : "0";
-                    changed();
+                    NotifyChanged();
                 };
                 return check;
             }
@@ -520,9 +598,33 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
         }
 
         var moveHost = new ContentControl();
+        var sectionSaves = new List<Button>();
+        var trackedSaves = new HashSet<Button>();
+        var proxySave = new Button { IsVisible = false, Content = Loc.S("Save changes"), IsEnabled = false, Classes = { "accent" } };
+        void SyncSectionSaves()
+        {
+            proxySave.IsEnabled = sectionSaves.Any(b => b.IsEnabled && b.GetVisualRoot() is null);
+            if (IsActive)
+                Host.SetUnsaved(HasChanges(s, draft) || sectionSaves.Any(b => b.IsEnabled));
+        }
+        syncSectionSaves = SyncSectionSaves;
+        void RegisterSectionSaves(Control root)
+        {
+            foreach (var btn in root.GetLogicalDescendants().OfType<Button>())
+            {
+                if (btn.IsVisible || !SectionHost.IsSaveButton(btn) || !trackedSaves.Add(btn)) continue;
+                sectionSaves.Add(btn);
+                btn.PropertyChanged += (_, e) => { if (e.Property == InputElement.IsEnabledProperty) SyncSectionSaves(); };
+            }
+            SyncSectionSaves();
+        }
         void EnsureMoveLoaded()
         {
-            if (sectionKey == "Move to club" && moveHost.Content is null) moveHost.Content = panels.Move(s);
+            if (sectionKey == "Move to club" && moveHost.Content is null)
+            {
+                moveHost.Content = panels.Move(s);
+                RegisterSectionSaves(moveHost);
+            }
         }
 
         var sections = new SectionHost.Section[]
@@ -530,7 +632,7 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
             new("Information", "Information", columns),
             new("Contract", "Contract", panels.Contract(s)),
             new("Career Plans", "Career Plans", panels.CareerPlans(s)),
-            new("Training Rating", "Training Rating", TrainingRatingCard(s, draft, changed)),
+            new("Training Rating", "Training Rating", TrainingRatingCard(s, draft, NotifyChanged)),
             new("Relationships", "Relationships", panels.Relationships(s)),
             new("Languages", "Languages", panels.Languages(s)),
             new("Knowledge", "Knowledge", panels.Knowledge(s)),
@@ -538,9 +640,18 @@ internal sealed partial class StaffScreen(IScreenHost host, IStaffPanels panels)
             new("Tendencies", "Tendencies", panels.Tendencies(s)),
             new("Move to club", "Move to club", moveHost),
         };
-        var hostContent = SectionHost.Build("staff", sections, sectionKey, key => { sectionKey = key; EnsureMoveLoaded(); }, RailHost, Host.Window);
+        var hostContent = SectionHost.Build("staff", sections, sectionKey, key => { sectionKey = key; EnsureMoveLoaded(); SyncSectionSaves(); }, RailHost, Host.Window);
+        foreach (var sec in sections)
+            if (sec.BuiltBody is { } built) RegisterSectionSaves(built);
+        proxySave.Click += (_, _) =>
+        {
+            foreach (var btn in sectionSaves.Where(b => b.IsEnabled && b.GetVisualRoot() is null).ToArray())
+                btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SyncSectionSaves();
+        };
         EnsureMoveLoaded();
         Editor.Children.Add(hostContent);
+        Editor.Children.Add(proxySave);
     }
 }
 
@@ -603,12 +714,13 @@ public sealed partial class MainWindow : IStaffPanels
 
     Control IStaffPanels.Contract(StaffRecord s) => StaffContractPanel(s);
     Control IStaffPanels.CareerPlans(StaffRecord s) => CareerPlansPanel(backend.Session.Owner(s), RenderStaffEditor);
-    Control IStaffPanels.Relationships(StaffRecord s) => RelationshipsPanel(backend.Session.Owner(s), RenderStaffEditor);
-    Control IStaffPanels.Languages(StaffRecord s) => LanguagesPanel(backend.Session.Owner(s), RenderStaffEditor);
+    Control IStaffPanels.Relationships(StaffRecord s) => RelationshipsPanel(backend.Session.Owner(s), RenderStaffEditor, "Staff");
+    Control IStaffPanels.Languages(StaffRecord s) => LanguagesPanel(backend.Session.Owner(s), RenderStaffEditor, "Staff");
     Control IStaffPanels.Knowledge(StaffRecord s) => StaffKnowledgePanel(s);
     Control IStaffPanels.Formations(StaffRecord s) => StaffFormationsPanel(s);
     Control IStaffPanels.Tendencies(StaffRecord s) => StaffTendenciesPanel(s);
     Control IStaffPanels.Move(StaffRecord s) => StaffMovePanel(s);
+    void IStaffPanels.MassEditStaff(IReadOnlyList<StaffRecord> staff) => OpenMassEditForStaff(staff);
 
     /// <summary>
     /// FMRTE 27's staff Contract tab (Type, Wages, Started, Expires, On Rolling Contract). A person with both a club and a national
@@ -619,54 +731,89 @@ public sealed partial class MainWindow : IStaffPanels
         var session = backend.Session;
         var clubContract = session.StaffContracts.Read(s);
         var nationalContract = session.NationStaffContracts.Read(s);
-        var pages = new List<(string Title, Control Page)>();
-        if (clubContract is not null)
-            pages.Add((Loc.S("Club"), ContractEditor(s, "Club Contract", clubContract, fields => session.StaffContracts.Set(s, clubContract, fields))));
-        if (nationalContract is not null)
-            pages.Add((Loc.S("National"), ContractEditor(s, "National Contract", nationalContract, fields => session.NationStaffContracts.Set(s, nationalContract, fields))));
-        if (pages.Count == 0) return new StackPanel();
-        if (pages.Count == 1) return pages[0].Page;
-
-        var host = new ContentControl { Content = pages[0].Page };
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8) };
-        var buttons = new List<Button>();
-        for (int i = 0; i < pages.Count; i++)
-        {
-            var (title, page) = pages[i];
-            var button = new Button { Content = title };
-            button.Click += (_, _) =>
-            {
-                host.Content = page;
-                foreach (var b in buttons) b.Classes.Set("accent", ReferenceEquals(b, button));
-            };
-            buttons.Add(button);
-            strip.Children.Add(button);
-        }
-        buttons[0].Classes.Add("accent");
-        return new StackPanel { Children = { strip, host } };
-    }
-
-    /// <summary>One contract's fields; its own Save is hidden and run by the page's Save button.</summary>
-    Control ContractEditor(StaffRecord s, string title, Fm27Editor.Core.Players.OfferContract contract, Action<Fm27Editor.Core.Players.OfferContractFields> write)
-    {
-        var panel = new StackPanel { Spacing = 10, MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
         var save = new Button { IsVisible = false, Content = Loc.S("Save contract"), IsEnabled = false, Classes = { "accent" } };
-        OfferContractEditor? editor = null;
-        editor = OfferContractBox(contract, () => save.IsEnabled = editor?.Changed() == true, out var view);
-        view.Margin = new Thickness(12, 10);
-        panel.Children.Add(UiKit.Card(title, view));
+        var editors = new List<(string Title, OfferContractEditor Editor, Action<Fm27Editor.Core.Players.OfferContractFields> Write)>();
+        void UpdateDirty() => save.IsEnabled = editors.Any(e => e.Editor.Changed());
+
+        var pages = new List<(string TabTitle, Control Page)>();
+        if (clubContract is not null)
+            pages.Add((Loc.S("Club"), BuildContractCard("Club Contract", clubContract, fields => session.StaffContracts.Set(s, clubContract, fields))));
+        if (nationalContract is not null)
+            pages.Add((Loc.S("National"), BuildContractCard("National Contract", nationalContract, fields => session.NationStaffContracts.Set(s, nationalContract, fields))));
+        if (pages.Count == 0) return new StackPanel();
+
+        Control BuildContractCard(string title, Fm27Editor.Core.Players.OfferContract contract, Action<Fm27Editor.Core.Players.OfferContractFields> write)
+        {
+            var editor = OfferContractBox(contract, UpdateDirty, out var view);
+            view.Margin = new Thickness(12, 10);
+            editors.Add((title, editor, write));
+            return UiKit.Card(title, view);
+        }
+
         save.Click += (_, _) =>
         {
-            if (editor.Parse() is not { } fields) { status.Text = Loc.F("Contract: enter wages of 0 or more and dates like {0}, expiry after start", DateSetting.Hint); return; }
+            var dirty = editors.Where(e => e.Editor.Changed()).ToList();
+            if (dirty.Count == 0) return;
+            var parsed = new List<(string Title, Fm27Editor.Core.Players.OfferContractFields Fields, Action<Fm27Editor.Core.Players.OfferContractFields> Write)>();
+            foreach (var (title, editor, write) in dirty)
+            {
+                if (editor.Parse() is not { } fields)
+                {
+                    status.Text = Loc.F("Contract: enter wages of 0 or more and dates like {0}, expiry after start", DateSetting.Hint);
+                    return;
+                }
+                parsed.Add((title, fields, write));
+            }
             try
             {
-                backend.Edits.Execute("Staff", s.DisplayName, $"{title}", () => write(fields));
-                status.Text = Loc.F("Saved {0}'s {1}. Continue in FM to see updates.", s.DisplayName, Loc.S(title).ToLowerInvariant());
+                if (parsed.Count == 1)
+                {
+                    var (title, fields, write) = parsed[0];
+                    backend.Edits.Execute("Staff", s.DisplayName, title, () => write(fields));
+                    status.Text = Loc.F("Saved {0}'s {1}. Continue in FM to see updates.", s.DisplayName, Loc.S(title).ToLowerInvariant());
+                }
+                else
+                {
+                    using (backend.Edits.Group("Staff", s.DisplayName, "Contract"))
+                        foreach (var (title, fields, write) in parsed)
+                            backend.Edits.Execute("Staff", s.DisplayName, title, () => write(fields));
+                    status.Text = Loc.F("Saved {0}'s contract changes. Continue in FM to see updates.", s.DisplayName);
+                }
                 RenderStaffEditor();
             }
             catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
-        panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save } });
-        return panel;
+
+        var outer = new StackPanel { Spacing = 10, MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
+        if (pages.Count == 1)
+        {
+            outer.Children.Add(pages[0].Page);
+        }
+        else
+        {
+            // Keep every contract tab mounted in the tree so switching tabs never drops dirty state or skips Ctrl+S.
+            var pageHost = new Grid();
+            var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8) };
+            var buttons = new List<Button>();
+            for (int i = 0; i < pages.Count; i++)
+            {
+                var (tabTitle, page) = pages[i];
+                page.IsVisible = i == 0;
+                pageHost.Children.Add(page);
+                var button = new Button { Content = tabTitle };
+                button.Click += (_, _) =>
+                {
+                    for (int j = 0; j < pages.Count; j++) pages[j].Page.IsVisible = ReferenceEquals(pages[j].Page, page);
+                    foreach (var b in buttons) b.Classes.Set("accent", ReferenceEquals(b, button));
+                };
+                buttons.Add(button);
+                strip.Children.Add(button);
+            }
+            buttons[0].Classes.Add("accent");
+            outer.Children.Add(strip);
+            outer.Children.Add(pageHost);
+        }
+        outer.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save } });
+        return outer;
     }
 }

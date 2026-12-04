@@ -50,39 +50,57 @@ public sealed partial class MainWindow
             Loc.T("Go back to FM and press Continue so the game redraws. Then save in FM. For big changes, save and reload to make sure the game picks everything up. Try it on a spare save first.", "Quay lại FM, bấm Continue để game cập nhật. Sau đó Save trong FM. Sửa nhiều thì Save rồi Load lại cho chắc. Nên thử trên một save phụ trước.")),
     ];
 
-    void ShowTourStep(int index)
+    void ShowTourStep(int index) => ShowTourStepAt(index, direction: 1);
+
+    void ShowTourStepAt(int index, int direction)
     {
         tourFlyout?.Hide();
         var steps = TourSteps();
+        int step = direction >= 0 ? 1 : -1;
+        while (index >= 0 && index < steps.Length && (steps[index].Target() is not { } candidate || !candidate.IsEffectivelyVisible))
+            index += step;
+        if (index < 0) return;
         if (index >= steps.Length) { OnboardingDone = true; return; }
         var (target, title, body) = steps[index];
-        if (target() is not { } anchor || !anchor.IsEffectivelyVisible) { ShowTourStep(index + 1); return; }
+        var anchor = target()!;
+
+        bool hasPrevious = false;
+        for (int i = index - 1; i >= 0; i--)
+            if (steps[i].Target() is { } prev && prev.IsEffectivelyVisible) { hasPrevious = true; break; }
+        bool hasNext = false;
+        for (int i = index + 1; i < steps.Length; i++)
+            if (steps[i].Target() is { } nxt && nxt.IsEffectivelyVisible) { hasNext = true; break; }
 
         var dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
         for (int i = 0; i < steps.Length; i++)
-            dots.Children.Add(new Border { Width = i == index ? 18 : 7, Height = 7, CornerRadius = new CornerRadius(4), Background = UiKit.Brush(i == index ? "#0866FF" : "#35617A") });
+            dots.Children.Add(new Border
+            {
+                Width = i == index ? 18 : 7, Height = 7, CornerRadius = new CornerRadius(UiTokens.SpaceXs),
+                Background = i == index ? UiKit.Accent : UiKit.BorderControl,
+            });
         var skip = new Button { Content = Loc.T("Skip", "Bỏ qua"), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = UiKit.TextMuted };
-        var back = new Button { Content = Loc.T("Back", "Quay lại"), IsVisible = index > 0 };
-        var next = new Button { Content = index == steps.Length - 1 ? Loc.T("Get started", "Bắt đầu thôi") : Loc.T("Next", "Tiếp theo"), Classes = { "accent" }, MinWidth = 104 };
+        var back = new Button { Content = Loc.T("Back", "Quay lại"), IsVisible = hasPrevious };
+        var next = new Button { Content = !hasNext ? Loc.T("Get started", "Bắt đầu thôi") : Loc.T("Next", "Tiếp theo"), Classes = { "accent" }, MinWidth = 104 };
         bool moving = false;
         skip.Click += (_, _) => { moving = true; OnboardingDone = true; tourFlyout?.Hide(); };
-        back.Click += (_, _) => { moving = true; ShowTourStep(index - 1); };
-        next.Click += (_, _) => { moving = true; ShowTourStep(index + 1); };
-        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto"), ColumnSpacing = 8, Margin = new Thickness(0, 6, 0, 0) };
+        back.Click += (_, _) => { moving = true; ShowTourStepAt(index - 1, -1); };
+        next.Click += (_, _) => { moving = true; ShowTourStepAt(index + 1, 1); };
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto"), ColumnSpacing = UiTokens.SpaceSm, Margin = new Thickness(0, 6, 0, 0) };
         footer.Children.Add(dots);
         Grid.SetColumn(skip, 1); footer.Children.Add(skip); Grid.SetColumn(back, 2); footer.Children.Add(back); Grid.SetColumn(next, 3); footer.Children.Add(next);
         var card = new Border
         {
-            Width = 360, Padding = new Thickness(18, 16), CornerRadius = new CornerRadius(10), Background = UiKit.Brush("#0A2842"), BorderBrush = UiKit.Brush("#0866FF"), BorderThickness = new Thickness(1),
-            Child = new StackPanel { Spacing = 8, Children = {
-                new TextBlock { Text = Loc.T($"STEP {index + 1} / {steps.Length}", $"BƯỚC {index + 1} / {steps.Length}"), FontSize = 11, FontWeight = FontWeight.Bold, LetterSpacing = 0.6, Foreground = UiKit.Brush("#65B4FF") },
+            Width = 360, Padding = new Thickness(18, UiTokens.SpaceLg), CornerRadius = new CornerRadius(10),
+            Background = AppTheme.Brush("#241B42"), BorderBrush = UiKit.Accent, BorderThickness = new Thickness(1),
+            Child = new StackPanel { Spacing = UiTokens.SpaceSm, Children = {
+                new TextBlock { Text = Loc.T($"STEP {index + 1} / {steps.Length}", $"BƯỚC {index + 1} / {steps.Length}"), FontSize = UiTokens.FontCaption, FontWeight = FontWeight.Bold, LetterSpacing = 0.6, Foreground = AppTheme.Brush("#A78BFA") },
                 new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeight.Bold, Foreground = UiKit.TextPrimary, TextWrapping = TextWrapping.Wrap },
-                new TextBlock { Text = body, FontSize = 13, LineHeight = 19, Foreground = UiKit.TextSecondary, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = body, FontSize = UiTokens.FontControl, LineHeight = 19, Foreground = UiKit.TextSecondary, TextWrapping = TextWrapping.Wrap },
                 footer } },
         };
         tourFlyout = new Flyout { Content = card, Placement = PlacementMode.BottomEdgeAlignedLeft, ShowMode = FlyoutShowMode.Standard };
         // Clicking outside the card ends the tour for this run without marking it done.
-        tourFlyout.Closed += (_, _) => { if (!moving && index == steps.Length - 1) OnboardingDone = true; };
+        tourFlyout.Closed += (_, _) => { if (!moving && !hasNext) OnboardingDone = true; };
         tourFlyout.ShowAt(anchor);
     }
 }

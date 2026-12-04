@@ -7,9 +7,25 @@ namespace Fm27Editor.App;
 
 public sealed partial class MainWindow
 {
+    string? currentSaveLedgerKey;
+
+    internal string CurrentSaveLedgerKey(LoadedGameData data) =>
+        PlayerDevelopmentLedger.BuildSaveKey(data.Session.Profile, data.Staff, data.Clubs, data.Players);
+
+    internal string? CurrentSaveLedgerKey()
+    {
+        if (currentSaveLedgerKey is { Length: > 0 } cached) return cached;
+        if (backend.Data is { } data) return currentSaveLedgerKey = CurrentSaveLedgerKey(data);
+        if (backend.State.Status != ConnectionStatus.Connected) return null;
+        return PlayerDevelopmentLedger.BuildSaveKey(backend.Session.Profile, null, clubCache, playerSource);
+    }
+
     void ResetLoadedGame()
     {
+        currentSaveLedgerKey = null;
         gameplayToolsWindow?.Close();
+        massEditWindow?.Close();
+        youthIntakeRadarWindow?.Close();
         SuspendEntityTabs();
         ScoutingMetrics.Reset();
         RegenIds.Current = null;
@@ -61,6 +77,25 @@ public sealed partial class MainWindow
             .GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First().Name!);
         playerSource = data.Players.ToArray();
         EnsureUnifiedCache();
+
+        string saveKey = currentSaveLedgerKey = CurrentSaveLedgerKey(data);
+        var ledgerDate = data.GameDate ?? data.Session.ReadGameDate();
+        Task ledgerTask = ledgerDate is { } gd && data.Players.Count > 0
+            ? Task.Run(() =>
+            {
+                try
+                {
+                    int changed = PlayerDevelopmentLedger.Shared.RecordBatch(saveKey, gd, data.Players, manual: false);
+                    FlightRecorder.Current?.Log("load", $"dev-ledger: {changed} updated snapshots ({saveKey}, {gd:yyyy-MM-dd})");
+                    if (changed > 0 || !File.Exists(PlayerDevelopmentLedger.Shared.FilePath))
+                        _ = PlayerDevelopmentLedger.Shared.SaveAsync();
+                }
+                catch (Exception ex)
+                {
+                    FlightRecorder.Current?.Log("load", $"dev-ledger: failed: {ex.Message}");
+                }
+            })
+            : Task.CompletedTask;
 
         var screensTask = Task.WhenAll(screens.Select(async screen =>
         {
@@ -171,7 +206,7 @@ public sealed partial class MainWindow
             report.Run("freezer", "Reading…", () => backend.InitializeFreezer(data));
         });
 
-        await Task.WhenAll(screensTask, metadataTask);
+        await Task.WhenAll(screensTask, metadataTask, ledgerTask);
         futureDirty = retiringDirty = false;
         ApplyFutureFilter();
         ApplyRetiringFilter();

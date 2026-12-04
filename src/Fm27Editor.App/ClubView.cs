@@ -96,6 +96,7 @@ public sealed partial class MainWindow : IClubPanels
     bool clubsActive => clubScreen.IsActive;
     ClubSection selectedClubSection = ClubSection.Information;
     ClubSection selectedFinanceSubSection = ClubSection.Finances;
+    int selectedSquadSubTab;
     bool clubUpdating;
     int clubRenderGeneration;
     int clubSaveTotal;
@@ -205,12 +206,31 @@ public sealed partial class MainWindow : IClubPanels
         clubCache = clubs;
         if (gameDate is { } d)
         {
-            gameDateText.Text = d.ToString("dd MMM yyyy", Inv);
+            gameDateText.Text = DateSetting.Format(d);
             gameDateBadge.IsVisible = true;
         }
         else gameDateBadge.IsVisible = false;
         UpdateConnectionBadge();
         if (clubsActive) connection.Text = $"{backend.State.Message} · {clubs.Count:N0}";
+    }
+
+    void DiscardClubDrafts(ulong clubAddress)
+    {
+        if (clubAddress == 0) return;
+        clubDrafts.Remove(clubAddress);
+        youthIntakeDrafts.Remove(clubAddress);
+        selectedKitTab.Remove(clubAddress);
+        kitDrafts.Remove(clubAddress);
+        clubFamiliarityDrafts.Remove(clubAddress);
+        pendingAffiliationRemovals.Remove(clubAddress);
+        clubAffiliationDrafts.Remove(clubAddress);
+        clubAllowanceDrafts.Remove(clubAddress);
+        squadRuleDrafts.Remove(clubAddress);
+        if ((clubCache?.FirstOrDefault(c => c.Address == clubAddress) ?? loadedClubs.FirstOrDefault(c => c.Address == clubAddress)) is { } club)
+        {
+            foreach (var team in club.Teams)
+                clubVisionDrafts.Remove(team.Address);
+        }
     }
 
     void IClubPanels.Reconnected()
@@ -227,6 +247,7 @@ public sealed partial class MainWindow : IClubPanels
         clubAffiliationDrafts.Clear();
         clubAllowanceDrafts.Clear();
         squadRuleDrafts.Clear();
+        ClearComplianceStates();
         if (!clubsActive) return;
         if (backend.State.Status == ConnectionStatus.Connected) { rows = []; clubCache = null; competitionCache = null; }
         else gameDateBadge.IsVisible = false;
@@ -241,6 +262,7 @@ public sealed partial class MainWindow : IClubPanels
 
     ulong IClubPanels.TeamOf(ClubEntry club) => ResolveSelectedTeam(club)?.Address ?? 0;
     bool IClubPanels.IsValid(ulong clubAddress) => IsClubObjectValid(clubAddress);
+    void IClubPanels.MassEditClubs(IReadOnlyList<ClubEntry> clubs) => OpenMassEditForClubs(clubs);
 
     int IClubPanels.SaveClub(ClubEntry club, ClubDraft draft)
     {
@@ -563,7 +585,11 @@ public sealed partial class MainWindow : IClubPanels
         clubScreen.Header.Content = UiKit.EntityBanner(club.Name ?? club.DisplayName, badges, null, crestImg);
         clubEditorPanel.Children.Add(ScreenLayout.Heading(ClubFieldInfo.SectionTitle(selectedClubSection)));
 
-        if (HookClubSquadsView(club, orderedTeams, activeTeam, teamAddr)) return;
+        if (selectedClubSection == ClubSection.Squads)
+        {
+            RenderClubSquadsSection(session, club, orderedTeams, activeTeam, teamAddr);
+            return;
+        }
 
         if (!VisibleClubSections().Contains(selectedClubSection))
         {
@@ -598,6 +624,142 @@ public sealed partial class MainWindow : IClubPanels
         }
 
         RenderClubScalarSection(selectedClubSection, club, orderedTeams, teamAddr, profile, access, values, draft);
+    }
+
+    void RenderClubSquadsSection(
+        GameSession session,
+        ClubEntry club,
+        IReadOnlyList<TeamEntry> orderedTeams,
+        TeamEntry? activeTeam,
+        ulong teamAddr)
+    {
+        int version = clubRenderGeneration;
+        int beforeCount = clubEditorPanel.Children.Count;
+        HookClubSquadsView(club, orderedTeams, activeTeam, teamAddr);
+        var squadListPanel = new StackPanel();
+        while (clubEditorPanel.Children.Count > beforeCount)
+        {
+            var child = clubEditorPanel.Children[beforeCount];
+            clubEditorPanel.Children.RemoveAt(beforeCount);
+            squadListPanel.Children.Add(child);
+        }
+
+        var complianceHost = new Border
+        {
+            Child = ScreenLayout.Empty(
+                Loc.T("Loading…", "Đang tải…"),
+                Loc.T("Reading squad for compliance check…", "Đang đọc đội hình để kiểm tra đăng ký…")),
+        };
+        var medicalHost = new Border
+        {
+            Child = ScreenLayout.Empty(
+                Loc.T("Loading…", "Đang tải…"),
+                Loc.T("Reading squad & reserve pool…", "Đang đọc đội hình chính & đội dự bị…")),
+        };
+        var riskHost = new Border
+        {
+            Child = ScreenLayout.Empty(
+                Loc.T("Loading…", "Đang tải…"),
+                Loc.T("Reading contracts, promises & transfer clauses…", "Đang đọc hợp đồng, lời hứa & điều khoản chuyển nhượng…")),
+        };
+
+        var allLoadedPlayers = rows.OfType<PlayerRecord>().ToList();
+
+        Action WireLazySquadTab(Border host, Func<Task<Control>> buildViewAsync)
+        {
+            bool loaded = false;
+            bool loading = false;
+
+            async void EnsureLoaded()
+            {
+                if (loaded || loading) return;
+                loading = true;
+                try
+                {
+                    var view = await buildViewAsync();
+                    if (version != clubRenderGeneration || !clubsActive || selectedClub?.Address != club.Address || selectedClubSection != ClubSection.Squads)
+                        return;
+                    loaded = true;
+                    host.Child = view;
+                }
+                catch (Exception ex)
+                {
+                    if (version == clubRenderGeneration && clubsActive && selectedClub?.Address == club.Address && selectedClubSection == ClubSection.Squads)
+                    {
+                        loaded = true;
+                        host.Child = ScreenLayout.Empty(Loc.T("Unavailable", "Không khả dụng"), UserMessage.For(ex));
+                    }
+                }
+                finally
+                {
+                    loading = false;
+                }
+            }
+
+            host.AttachedToVisualTree += (_, _) =>
+            {
+                if (!loaded && !loading && version == clubRenderGeneration && clubsActive && selectedClub?.Address == club.Address && selectedClubSection == ClubSection.Squads)
+                    EnsureLoaded();
+            };
+
+            return EnsureLoaded;
+        }
+
+        var ensureComplianceLoaded = WireLazySquadTab(complianceHost, async () =>
+        {
+            var firstTeam = orderedTeams.Count == 0
+                ? Array.Empty<PlayerRecord>()
+                : await Task.Run(() => SquadAdapter.ReadSquad(session, orderedTeams[0].Address, allLoadedPlayers));
+            return BuildClubComplianceView(club, firstTeam);
+        });
+
+        var ensureMedicalLoaded = WireLazySquadTab(medicalHost, async () =>
+        {
+            var (firstTeam, reservePool) = await Task.Run(() =>
+            {
+                IReadOnlyList<PlayerRecord> ft = orderedTeams.Count > 0
+                    ? SquadAdapter.ReadSquad(session, orderedTeams[0].Address, allLoadedPlayers)
+                    : [];
+                IReadOnlyList<PlayerRecord> res = orderedTeams.Count > 1
+                    ? orderedTeams.Skip(1)
+                        .SelectMany(t => SquadAdapter.ReadSquad(session, t.Address, allLoadedPlayers))
+                        .DistinctBy(p => p.Address)
+                        .ToArray()
+                    : [];
+                return (ft, res);
+            });
+            return BuildClubMedicalView(club, firstTeam, reservePool);
+        });
+
+        var ensureRiskLoaded = WireLazySquadTab(riskHost, async () =>
+        {
+            var squadPlayers = orderedTeams.Count == 0
+                ? Array.Empty<PlayerRecord>()
+                : await Task.Run(() => SquadAdapter.ReadSquad(session, orderedTeams[0].Address, allLoadedPlayers));
+            return BuildClubRiskView(club, squadPlayers);
+        });
+
+        int initialTab = Math.Clamp(selectedSquadSubTab, 0, 3);
+        selectedSquadSubTab = initialTab;
+        if (initialTab == 1) ensureComplianceLoaded();
+        else if (initialTab == 2) ensureMedicalLoaded();
+        else if (initialTab == 3) ensureRiskLoaded();
+
+        clubEditorPanel.Children.Add(UiKit.OptionTabs(
+        [
+            (Loc.T("Squad list", "Danh sách đội hình"), squadListPanel),
+            (Loc.T("Registration Check", "Kiểm tra đăng ký"), complianceHost),
+            (Loc.T("Medical & Readiness", "Y tế & Sẵn sàng thi đấu"), medicalHost),
+            (Loc.T("Contract & Risk", "Hợp đồng & Rủi ro"), riskHost),
+        ],
+        initialTab,
+        index =>
+        {
+            selectedSquadSubTab = index;
+            if (index == 1) ensureComplianceLoaded();
+            else if (index == 2) ensureMedicalLoaded();
+            else if (index == 3) ensureRiskLoaded();
+        }));
     }
 
     void RenderClubScalarSection(
@@ -746,8 +908,8 @@ public sealed partial class MainWindow : IClubPanels
             }
             box.LostFocus += (_, _) => Typed();
             box.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { Typed(); e.Handled = true; } };
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("170,*,60"), MinHeight = 32 };
-            var label = new TextBlock { Text = Loc.S(name), FontSize = 13, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("170,*,60"), MinHeight = UiTokens.ControlRegular };
+            var label = new TextBlock { Text = Loc.S(name), FontSize = UiTokens.FontControl, Foreground = UiKit.TextPrimary, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(slider, 1);
             Grid.SetColumn(box, 2);
             box.HorizontalAlignment = HorizontalAlignment.Right;
@@ -756,8 +918,8 @@ public sealed partial class MainWindow : IClubPanels
             row.Children.Add(box);
             return row;
         }
-        var rows = new StackPanel { Spacing = 2, Margin = new Thickness(12, 8) };
-        void Heading(string text) => rows.Children.Add(new TextBlock { Text = Loc.S(text), FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextSecondary, Margin = new Thickness(0, 6, 0, 2) });
+        var rows = new StackPanel { Spacing = 2, Margin = new Thickness(UiTokens.SpaceMd, UiTokens.SpaceSm) };
+        void Heading(string text) => rows.Children.Add(new TextBlock { Text = Loc.S(text), FontSize = UiTokens.FontBody, FontWeight = FontWeight.SemiBold, Foreground = UiKit.TextSecondary, Margin = new Thickness(0, 6, 0, 2) });
         string? group = null;
         foreach (var (barGroup, name, list) in TeamTacticalUnderstanding.Bars)
         {
@@ -836,42 +998,29 @@ public sealed partial class MainWindow : IClubPanels
             selectedFinanceSubSection = ClubSection.Finances;
         }
 
-        if (hasSponsors || hasDebts || hasStatements)
+        var financeTabs = new List<(ClubSection Section, string Title)>
         {
-            var tabStrip = new StackPanel
+            (ClubSection.Finances, "Overview"),
+        };
+        if (hasSponsors) financeTabs.Add((ClubSection.Sponsors, ClubFieldInfo.SectionTitle(ClubSection.Sponsors)));
+        if (hasDebts) financeTabs.Add((ClubSection.Debts, ClubFieldInfo.SectionTitle(ClubSection.Debts)));
+        if (hasStatements) financeTabs.Add((ClubSection.IncomeStatement, "Income Statement"));
+
+        if (financeTabs.Count > 1)
+        {
+            int selectedIdx = Math.Max(0, financeTabs.FindIndex(t => t.Section == selectedFinanceSubSection));
+            var pages = financeTabs.Select(t => (t.Title, (Control)new Panel())).ToList();
+            var tabBar = UiKit.OptionTabs(pages, selectedIdx, index =>
             {
-                Orientation = Orientation.Horizontal,
-                Spacing = 6,
-            };
-
-            void AddFinanceSubTab(ClubSection subSection, string title)
-            {
-                bool active = selectedFinanceSubSection == subSection;
-                var btn = new Button
-                {
-                    Content = Loc.S(title),
-                };
-                if (active)
-                    btn.Classes.Add("accent");
-                btn.Click += (_, _) =>
-                {
-                    if (selectedFinanceSubSection == subSection) return;
-                    selectedFinanceSubSection = subSection;
-                    RenderClubEditor();
-                    UpdateClubStatusFromDraft();
-                };
-                tabStrip.Children.Add(btn);
-            }
-
-            AddFinanceSubTab(ClubSection.Finances, "Overview");
-            if (hasSponsors)
-                AddFinanceSubTab(ClubSection.Sponsors, ClubFieldInfo.SectionTitle(ClubSection.Sponsors));
-            if (hasDebts)
-                AddFinanceSubTab(ClubSection.Debts, ClubFieldInfo.SectionTitle(ClubSection.Debts));
-            if (hasStatements)
-                AddFinanceSubTab(ClubSection.IncomeStatement, "Income Statement");
-
-            clubEditorPanel.Children.Add(tabStrip);
+                var chosen = financeTabs[index];
+                if (selectedFinanceSubSection == chosen.Section)
+                    return;
+                selectedFinanceSubSection = chosen.Section;
+                RenderClubEditor();
+                UpdateClubStatusFromDraft();
+            });
+            tabBar.Margin = new Thickness(0, 0, 0, UiTokens.SpaceSm);
+            clubEditorPanel.Children.Add(tabBar);
         }
 
         if (selectedFinanceSubSection == ClubSection.Finances)
@@ -894,7 +1043,13 @@ public sealed partial class MainWindow : IClubPanels
         IReadOnlyList<ClubFinancialPeriod> periods;
         try { periods = session.FinancialStatements.Read(club.Address); }
         catch (Exception ex) { clubEditorPanel.Children.Add(new TextBlock { Text = UserMessage.For(ex) }); return; }
-        if (periods.Count == 0) return;
+        if (periods.Count == 0)
+        {
+            clubEditorPanel.Children.Add(ScreenLayout.Empty(
+                Loc.T("No income statement", "Chưa có báo cáo thu chi"),
+                Loc.T("This club has no financial statement periods in the current save.", "CLB này chưa có kỳ báo cáo tài chính nào trong save hiện tại.")));
+            return;
+        }
 
         string[] headers = ["This Month", "Last Month", "This Season"];
         long currentBalance = 0;
@@ -974,7 +1129,7 @@ public sealed partial class MainWindow : IClubPanels
             }
             catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
-        var editor = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var editor = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = UiTokens.SpaceSm, LineSpacing = UiTokens.SpaceSm };
         editor.Children.Add(new TextBlock { Text = Loc.S("Period"), VerticalAlignment = VerticalAlignment.Center });
         editor.Children.Add(periodBox);
         editor.Children.Add(new TextBlock { Text = Loc.S("Field"), VerticalAlignment = VerticalAlignment.Center });
@@ -1058,6 +1213,8 @@ public sealed partial class MainWindow : IClubPanels
         var teamCombo = new ComboBox
         {
             Width = 240,
+            Height = UiTokens.ControlCompact,
+            MinHeight = UiTokens.ControlCompact,
             ItemsSource = teamOptions,
             SelectedItem = selectedOpt,
         };
@@ -1073,13 +1230,13 @@ public sealed partial class MainWindow : IClubPanels
         return new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 10,
+            Spacing = UiTokens.SpaceSm,
             Children =
             {
                 new TextBlock
                 {
                     Text = Loc.S("Team"),
-                    FontSize = 13,
+                    FontSize = UiTokens.FontControl,
                     Foreground = Brush("#CBD5E1"),
                     VerticalAlignment = VerticalAlignment.Center,
                 },
@@ -1105,6 +1262,7 @@ public sealed partial class MainWindow : IClubPanels
         if (listSection == ClubSection.ClubVision && session.Profile.Club?.Lists?.VisionImportanceEditable == true)
         {
             if (teamAddr != 0) RenderClubVision(session, club, orderedTeams, teamAddr);
+            else clubEditorPanel.Children.Add(ScreenLayout.Empty(Loc.T("No club vision", "Chưa có tầm nhìn CLB"), Loc.T("No team record is available for club vision.", "Không có dữ liệu đội để hiển thị tầm nhìn CLB.")));
             return;
         }
         if (listSection == ClubSection.Affiliations && session.Profile.Club?.Lists?.AffiliationAnnualFee is not null)
@@ -1129,33 +1287,59 @@ public sealed partial class MainWindow : IClubPanels
         }
         if (listSection == ClubSection.Staff)
         {
+            var loading = ScreenLayout.Empty(Loc.T("Loading…", "Đang tải…"), Loc.T("Reading club staff…", "Đang đọc ban huấn luyện của CLB…"));
+            clubEditorPanel.Children.Add(loading);
             Fm27Editor.Core.Staff.StaffRecord[] staffMembers;
             try
             {
                 staffMembers = await Task.Run(() =>
                     session.Staff.LoadAll().Where(s => s.Club?.Address == club.Address).ToArray());
             }
-            catch (Exception ex) { if (version == clubRenderGeneration && clubsActive) status.Text = UserMessage.For(ex); return; }
-            if (version != clubRenderGeneration || !clubsActive || selectedClub?.Address != club.Address || selectedClubSection != listSection) return;
-            if (staffMembers.Length == 0) return;
-            // The same table as a nation's Staff: ticks, header sorting, and Tools that act on the club contract only.
-            var clubScope = new ClubStaffScope(session);
-            var today = session.ReadGameDate();
-            var staffLines = staffMembers.Select(s => new StaffListRow(s,
-                s.JobCode is { } j ? CareerPlanLabels.Name(CareerPlanLabels.Jobs, j) : "", s.TeamName ?? "", s.Nationality?.DisplayName ?? "",
-                ClubStaffLabels.Age(s.DateOfBirth, today), s.CurrentAbility, s.PotentialAbility, clubScope.ExpiryText(s))).ToList();
-            clubEditorPanel.Children.Add(new Border
+            catch (Exception ex)
             {
-                Margin = new Thickness(12, 0, 0, 0),
-                Child = BuildStaffTable(staffLines, clubScope, RenderClubEditor, club.Address),
-            });
+                if (version == clubRenderGeneration && clubsActive)
+                {
+                    clubEditorPanel.Children.Remove(loading);
+                    status.Text = UserMessage.For(ex);
+                }
+                return;
+            }
+            if (version != clubRenderGeneration || !clubsActive || selectedClub?.Address != club.Address || selectedClubSection != listSection) return;
+            clubEditorPanel.Children.Remove(loading);
+            Control staffListView;
+            if (staffMembers.Length == 0)
+            {
+                staffListView = ScreenLayout.Empty(Loc.T("No staff found", "Không có nhân viên nào"), Loc.T("No staff members belong to this club.", "Không có nhân viên nào thuộc CLB này."));
+            }
+            else
+            {
+                // The same table as a nation's Staff: ticks, header sorting, and Tools that act on the club contract only.
+                var clubScope = new ClubStaffScope(session);
+                var today = session.ReadGameDate();
+                var staffLines = staffMembers.Select(s => new StaffListRow(s,
+                    s.JobCode is { } j ? CareerPlanLabels.Name(CareerPlanLabels.Jobs, j) : "", s.TeamName ?? "", s.Nationality?.DisplayName ?? "",
+                    ClubStaffLabels.Age(s.DateOfBirth, today), s.CurrentAbility, s.PotentialAbility, clubScope.ExpiryText(s))).ToList();
+                staffListView = new Border
+                {
+                    Margin = new Thickness(12, 0, 0, 0),
+                    Child = BuildStaffTable(staffLines, clubScope, RenderClubEditor, club.Address),
+                };
+            }
+            clubEditorPanel.Children.Add(UiKit.OptionTabs(
+            [
+                (Loc.T("Staff list", "Danh sách nhân viên"), staffListView),
+                (Loc.T("Department Audit", "Kiểm toán ban huấn luyện"), BuildClubStaffAuditorView(club, staffMembers)),
+            ]));
             return;
-        }        var provider = GameSessionClubListProvider.Default;
+        }
+        var provider = GameSessionClubListProvider.Default;
         var playerRecords = rows.OfType<PlayerRecord>().ToArray();
         ClubListTableModel table;
         IReadOnlyList<ClubTransferOffer>? transferOffers = null;
         if (listSection == ClubSection.TransferCenter)
         {
+            var loading = ScreenLayout.Empty(Loc.T("Loading…", "Đang tải…"), Loc.T("Reading transfer offers…", "Đang đọc các đề nghị chuyển nhượng…"));
+            clubEditorPanel.Children.Add(loading);
             try
             {
                 transferOffers = await Task.Run(() =>
@@ -1167,12 +1351,27 @@ public sealed partial class MainWindow : IClubPanels
                     o.Proposal.Id, o.PersonName, o.PersonId, o.Proposal.From, BuyerClub: o.Proposal.To,
                     Fee: o.Proposal.Value, StatusCode: (byte)o.Proposal.Status, TypeName: o.Proposal.Type.ToString())));
             }
-            catch (Exception ex) { if (version == clubRenderGeneration && clubsActive) status.Text = UserMessage.For(ex); return; }
+            catch (Exception ex)
+            {
+                if (version == clubRenderGeneration && clubsActive)
+                {
+                    clubEditorPanel.Children.Remove(loading);
+                    status.Text = UserMessage.For(ex);
+                }
+                return;
+            }
             if (version != clubRenderGeneration || !clubsActive || selectedClub?.Address != club.Address || selectedClubSection != listSection) return;
+            clubEditorPanel.Children.Remove(loading);
         }
         else
         {
-            if (!provider.HasReader(session, listSection)) return;
+            if (!provider.HasReader(session, listSection))
+            {
+                clubEditorPanel.Children.Add(ScreenLayout.Empty(Loc.T("Section unavailable", "Mục chưa khả dụng"), Loc.T("This list is not supported for the current game build.", "Danh sách này chưa được hỗ trợ cho phiên bản game hiện tại.")));
+                return;
+            }
+            var loading = ScreenLayout.Empty(Loc.T("Loading…", "Đang tải…"), Loc.T("Reading club data…", "Đang đọc dữ liệu CLB…"));
+            clubEditorPanel.Children.Add(loading);
             try
             {
                 table = await Task.Run(() =>
@@ -1182,15 +1381,30 @@ public sealed partial class MainWindow : IClubPanels
                     return provider.ReadSection(listSection, session, club, activeTeam, loadedClubs, competitionCache, playerRecords);
                 });
             }
-            catch (Exception ex) { if (version == clubRenderGeneration && clubsActive) status.Text = UserMessage.For(ex); return; }
+            catch (Exception ex)
+            {
+                if (version == clubRenderGeneration && clubsActive)
+                {
+                    clubEditorPanel.Children.Remove(loading);
+                    status.Text = UserMessage.For(ex);
+                }
+                return;
+            }
             if (version != clubRenderGeneration || !clubsActive || selectedClub?.Address != club.Address || selectedClubSection != listSection) return;
+            clubEditorPanel.Children.Remove(loading);
         }
 
         if (!table.HasReader)
+        {
+            clubEditorPanel.Children.Add(ScreenLayout.Empty(Loc.T("Section unavailable", "Mục chưa khả dụng"), Loc.T("This list could not be read from the current save.", "Không đọc được danh sách này từ save hiện tại.")));
             return;
+        }
 
         if (table.Rows.Count == 0)
+        {
+            clubEditorPanel.Children.Add(ScreenLayout.Empty(Loc.T("No entries", "Không có mục nào"), Loc.T("This club has no items in this section.", "CLB này không có dữ liệu nào trong mục này.")));
             return;
+        }
 
         var selKey = (club.Address, listSection);
         int selectedIdx = clubListSelectedRow.TryGetValue(selKey, out int savedIdx)
@@ -1222,6 +1436,8 @@ public sealed partial class MainWindow : IClubPanels
     {
         var version = clubRenderGeneration;
         var section = selectedClubSection;
+        var loading = ScreenLayout.Empty(Loc.T("Loading…", "Đang tải…"), Loc.T("Reading club vision…", "Đang đọc tầm nhìn CLB…"));
+        clubEditorPanel.Children.Add(loading);
         IReadOnlyList<ClubVisionEntry> entries;
         try
         {
@@ -1248,10 +1464,23 @@ public sealed partial class MainWindow : IClubPanels
             visionContinentNames = continents;
             entries = result;
         }
-        catch (Exception ex) { if (version == clubRenderGeneration) status.Text = UserMessage.For(ex); return; }
+        catch (Exception ex)
+        {
+            if (version == clubRenderGeneration)
+            {
+                clubEditorPanel.Children.Remove(loading);
+                status.Text = UserMessage.For(ex);
+            }
+            return;
+        }
         // The user may have moved to another club or section while the vision was being read.
         if (version != clubRenderGeneration || !clubsActive || selectedClub?.Address != club.Address || selectedClubSection != section) return;
-        if (entries.Count == 0) return;
+        clubEditorPanel.Children.Remove(loading);
+        if (entries.Count == 0)
+        {
+            clubEditorPanel.Children.Add(ScreenLayout.Empty(Loc.T("No club vision objectives", "Chưa có mục tiêu tầm nhìn nào"), Loc.T("This club has no club vision objectives in the current save.", "CLB này chưa có mục tiêu tầm nhìn nào trong save hiện tại.")));
+            return;
+        }
 
         if (!clubVisionDrafts.TryGetValue(teamAddr, out var drafts))
             clubVisionDrafts[teamAddr] = drafts = [];
@@ -1389,7 +1618,7 @@ public sealed partial class MainWindow : IClubPanels
                     string targetValue = rowDraft?.ItemTargetName ?? (sameType ? entry.ItemName ?? entry.ClubItem?.DisplayName : null)
                         ?? index?.ToString(Inv) ?? "";
                     var valueText = new TextBlock { Text = targetValue, VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("#CBD5E1") };
-                    var search = new Button { Content = Loc.S("Search"), FontSize = 11, Padding = new Thickness(8, 0), MinHeight = 24, IsEnabled = targetKind is ClubVisionItemKind.Competition or ClubVisionItemKind.Club };
+                    var search = new Button { Content = Loc.S("Search"), FontSize = UiTokens.FontCaption, Padding = new Thickness(UiTokens.SpaceSm, 0), MinHeight = UiTokens.ControlCompact, Height = UiTokens.ControlCompact, IsEnabled = targetKind is ClubVisionItemKind.Competition or ClubVisionItemKind.Club };
                     search.Click += async (_, _) =>
                     {
                         ClubVisionTargetChoice? picked = null;
@@ -1519,7 +1748,7 @@ public sealed partial class MainWindow : IClubPanels
                 await ShowAddClubVisionObjectiveDialogAsync(session, teamAddr, entries[0]);
             };
 
-            var buttonsBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 0), Children = { saveBtn, duplicate, remove, addBtn } };
+            var buttonsBar = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = UiTokens.SpaceSm, LineSpacing = UiTokens.SpaceSm, Margin = new Thickness(0, 4, 0, 0), Children = { saveBtn, duplicate, remove, addBtn } };
             panel.Children.Add(buttonsBar);
             return panel;
         }
@@ -1550,11 +1779,11 @@ public sealed partial class MainWindow : IClubPanels
         {
             Title = Loc.S("Add Club Vision Objective"),
             Width = 680,
-            Height = 400,
+            Height = 420,
             MinWidth = 520, MinHeight = 320,
             CanResize = true,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = Brush("#0D0F17"),
+            Background = UiKit.WindowBg,
         };
 
         var form = new Grid { ColumnDefinitions = new ColumnDefinitions("110,*"), RowSpacing = 10, ColumnSpacing = 12, Margin = new Thickness(16) };
@@ -1573,6 +1802,19 @@ public sealed partial class MainWindow : IClubPanels
         var targetRowLabel = AddRow("Target", targetContent, 2);
         AddRow("Start Date", startBox, 3);
         AddRow("End Date", endBox, 4);
+
+        var errorText = new TextBlock
+        {
+            Foreground = UiKit.Brush("#F87171"),
+            FontSize = UiTokens.FontBody,
+            TextWrapping = TextWrapping.Wrap,
+            IsVisible = false,
+        };
+        void ShowError(string message)
+        {
+            errorText.Text = message;
+            errorText.IsVisible = !string.IsNullOrWhiteSpace(message);
+        }
 
         void UpdateTarget()
         {
@@ -1637,23 +1879,24 @@ public sealed partial class MainWindow : IClubPanels
 
         createBtn.Click += (_, _) =>
         {
+            ShowError("");
             if (typeCombo.SelectedIndex < 0 || typeCombo.SelectedIndex >= types.Count) return;
             byte typeCode = types[typeCombo.SelectedIndex].Code;
-            if (!byte.TryParse(importanceBox.Text, out byte imp)) { status.Text = Loc.S("Importance must be a whole number."); return; }
-            if (imp > 10) { status.Text = Loc.S("Importance must be 0-10"); return; }   // FMRTE docs: importance 0 to 10
+            if (!byte.TryParse(importanceBox.Text, out byte imp)) { ShowError(Loc.S("Importance must be a whole number.")); return; }
+            if (imp > 10) { ShowError(Loc.S("Importance must be 0-10")); return; }   // FMRTE docs: importance 0 to 10
             var kind = ClubVisionTypes.TargetItemKind(typeCode);
             int tgt = 0;
             if (kind != ClubVisionItemKind.Unknown)
             {
-                if (targetIndex is null) { status.Text = Loc.F("Choose {0}.", Loc.S(ClubVisionTypes.TargetLabel(typeCode)!).ToLowerInvariant()); return; }
+                if (targetIndex is null) { ShowError(Loc.F("Choose {0}.", Loc.S(ClubVisionTypes.TargetLabel(typeCode)!).ToLowerInvariant())); return; }
             }
             else if (ClubVisionTypes.TargetLabel(typeCode) is not null)
             {
-                if (!int.TryParse(targetBox.Text, out tgt)) { status.Text = Loc.S("Target must be a whole number."); return; }
+                if (!int.TryParse(targetBox.Text, out tgt)) { ShowError(Loc.S("Target must be a whole number.")); return; }
             }
             if (!DateSetting.TryParse(startBox.Text, out var start)
                 || !DateSetting.TryParse(endBox.Text, out var end))
-            { status.Text = Loc.F("Dates must be in {0} format.", DateSetting.Hint); return; }
+            { ShowError(Loc.F("Dates must be in {0} format.", DateSetting.Hint)); return; }
 
             try
             {
@@ -1663,12 +1906,16 @@ public sealed partial class MainWindow : IClubPanels
                 status.Text = Loc.S("Objective added. Continue in FM to see updates.");
                 dialog.Close();
             }
-            catch (Exception ex) { status.Text = UserMessage.For(ex); }
+            catch (Exception ex) { ShowError(UserMessage.For(ex)); }
         };
+
+        form.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        Grid.SetRow(errorText, 5); Grid.SetColumnSpan(errorText, 2);
+        form.Children.Add(errorText);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Children = { createBtn, cancelBtn } };
         form.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        Grid.SetRow(actions, 5); Grid.SetColumnSpan(actions, 2);
+        Grid.SetRow(actions, 6); Grid.SetColumnSpan(actions, 2);
         form.Children.Add(actions);
 
         dialog.Content = new ScrollViewer { Content = form };
@@ -1689,7 +1936,11 @@ public sealed partial class MainWindow : IClubPanels
         IReadOnlyList<ClubAffiliationEntry> entries;
         try { entries = session.ReadAffiliations(club.Address); }
         catch (Exception ex) { status.Text = UserMessage.For(ex); return; }
-        if (entries.Count == 0) return;
+        if (entries.Count == 0)
+        {
+            clubEditorPanel.Children.Add(ScreenLayout.Empty(Loc.T("No affiliations", "Không có CLB liên kết"), Loc.T("This club has no affiliated clubs.", "CLB này chưa có liên kết với CLB nào.")));
+            return;
+        }
 
         if (!clubAffiliationDrafts.TryGetValue(club.Address, out var drafts))
             clubAffiliationDrafts[club.Address] = drafts = [];
@@ -1725,7 +1976,7 @@ public sealed partial class MainWindow : IClubPanels
             var panel = new StackPanel { Spacing = 10, Margin = new Thickness(0, 10) };
 
             // 1. Checkboxes
-            var checkBoxes = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 16, LineSpacing = 8 };
+            var checkBoxes = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = UiTokens.SpaceSm, LineSpacing = UiTokens.SpaceSm };
             if (entry.ScoutingShared is not null)
             {
                 bool cur = d?.ScoutingShared ?? entry.ScoutingShared.Value;
@@ -1777,7 +2028,7 @@ public sealed partial class MainWindow : IClubPanels
             if (checkBoxes.Children.Count > 0) panel.Children.Add(checkBoxes);
 
             // 2. Numeric and Date inputs
-            var inputRow = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 16, LineSpacing = 8 };
+            var inputRow = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = UiTokens.SpaceSm, LineSpacing = UiTokens.SpaceSm };
             if (entry.ParentWagePercent is not null)
             {
                 int cur = d?.ParentWagePercent ?? entry.ParentWagePercent.Value;
@@ -1966,7 +2217,11 @@ public sealed partial class MainWindow : IClubPanels
         IReadOnlyList<ClubRegionalDivisionEntry> rows;
         try { rows = session.ReadRegionalDivisions(club.Address); }
         catch (Exception ex) { status.Text = UserMessage.For(ex); return; }
-        if (rows.Count == 0) return;
+        if (rows.Count == 0)
+        {
+            clubEditorPanel.Children.Add(ScreenLayout.Empty(Loc.T("No regional divisions", "Không có giải đấu vùng"), Loc.T("This club has no regional division entries.", "CLB này chưa có dữ liệu giải đấu vùng.")));
+            return;
+        }
         if (regionalCompetitionNames is null)
         {
             clubEditorPanel.Children.Add(new TextBlock { Text = Loc.S("Reading competitions…"), Margin = new Thickness(6) });
@@ -2033,22 +2288,28 @@ public sealed partial class MainWindow : IClubPanels
         IReadOnlyList<ClubSponsorEntry> sponsors;
         try { sponsors = session.ReadSponsors(club.Address); }
         catch (Exception ex) { status.Text = UserMessage.For(ex); return; }
-        if (sponsors.Count == 0) return;
+        if (sponsors.Count == 0)
+        {
+            clubEditorPanel.Children.Add(ScreenLayout.Empty(Loc.T("No sponsors", "Chưa có nhà tài trợ"), Loc.T("This club has no sponsorship records.", "CLB này chưa có hợp đồng tài trợ nào.")));
+            return;
+        }
 
-        var addBar = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 6 };
-        var newTotal = new TextBox { Text = "1000000", Width = 112, HorizontalContentAlignment = HorizontalAlignment.Right };
-        var newStart = new DateBox { Text = DateSetting.Format(new DateOnly(2026, 7, 1)), Width = 130 };
-        var newEnd = new DateBox { Text = DateSetting.Format(new DateOnly(2027, 6, 30)), Width = 130 };
+        var addBar = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = UiTokens.SpaceSm, LineSpacing = UiTokens.SpaceSm };
+        var newTotal = new TextBox { Text = "1000000", Width = 112, Height = UiTokens.ControlCompact, MinHeight = UiTokens.ControlCompact, HorizontalContentAlignment = HorizontalAlignment.Right };
+        var newStart = new DateBox { Text = DateSetting.Format(new DateOnly(2026, 7, 1)), Width = 130, Height = UiTokens.ControlCompact, MinHeight = UiTokens.ControlCompact };
+        var newEnd = new DateBox { Text = DateSetting.Format(new DateOnly(2027, 6, 30)), Width = 130, Height = UiTokens.ControlCompact, MinHeight = UiTokens.ControlCompact };
         var newType = new ComboBox
         {
             Width = 196,
+            Height = UiTokens.ControlCompact,
+            MinHeight = UiTokens.ControlCompact,
             ItemsSource = ClubListLabels.SponsorIncomeTypes
                 .Where(pair => ClubSponsorWriter.SupportedIncomeType(pair.Key))
                 .Select(pair => new SponsorIncomeOption(pair.Key, Loc.S(pair.Value)))
                 .OrderBy(opt => opt.Label, StringComparer.Ordinal).ToArray(),
         };
         newType.SelectedIndex = 0;
-        var add = new Button { Content = Loc.S("Add sponsor") };
+        var add = new Button { Content = Loc.S("Add sponsor"), Height = UiTokens.ControlCompact, MinHeight = UiTokens.ControlCompact };
         add.Click += (_, _) =>
         {
             if (newType.SelectedItem is not SponsorIncomeOption chosen) { status.Text = Loc.S("Choose an income type."); return; }
@@ -2064,7 +2325,7 @@ public sealed partial class MainWindow : IClubPanels
             }
             catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
-        var remove = new Button { Content = Loc.S("Remove selected") };
+        var remove = new Button { Content = Loc.S("Remove selected"), Height = UiTokens.ControlCompact, MinHeight = UiTokens.ControlCompact };
         remove.Click += (_, _) =>
         {
             int index = clubListSelectedRow.TryGetValue((club.Address, ClubSection.Sponsors), out int saved) ? saved : 0;
@@ -2213,7 +2474,11 @@ public sealed partial class MainWindow : IClubPanels
         IReadOnlyList<ClubDebtEntry> debts;
         try { debts = session.ReadDebts(club.Address); }
         catch (Exception ex) { status.Text = UserMessage.For(ex); return; }
-        if (debts.Count == 0) return;
+        if (debts.Count == 0)
+        {
+            clubEditorPanel.Children.Add(ScreenLayout.Empty(Loc.T("No debts", "Không có khoản nợ"), Loc.T("This club has no debt records.", "CLB này không có khoản nợ nào.")));
+            return;
+        }
         var table = ClubListBuilder.BuildDebts(debts.Select(d => new ClubDebtRow(d.SourceCode, d.OriginalDebt, d.StartDate, d.EndDate)));
         var key = (club.Address, ClubSection.Debts);
         int selected = clubListSelectedRow.TryGetValue(key, out int saved) ? Math.Clamp(saved, 0, debts.Count - 1) : 0;
@@ -2872,7 +3137,6 @@ public sealed partial class MainWindow : IClubPanels
         bool money = field.Kind == ClubDisplayKind.Money;
         decimal moneyRate = money ? Fm27Editor.Core.Settings.CurrencySetting.RatePerGbp : 1m;
         decimal Show(long pounds) => Math.Round(pounds * moneyRate, 0, MidpointRounding.AwayFromZero);
-        long Hide(decimal display) => (long)Math.Round(display / moneyRate, 0, MidpointRounding.AwayFromZero);
 
         // -1 is the game's "not set" (4,955 of 5,251 clubs have no Social Media Followers); an empty box says so, a number would lie.
         bool notSet = currentVal == -1 && field.Min >= -1;

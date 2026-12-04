@@ -54,13 +54,16 @@ public sealed partial class MainWindow
         var pick = new Button { MinWidth = 260, HorizontalContentAlignment = HorizontalAlignment.Left, Content = Loc.S("Choose player…") };
         pick.Click += async (_, _) =>
         {
-            var choices = others.Where(p => p.Address != player.Address
-                && p.Gender != Fm27Editor.Core.Offsets.Gender.Women && p.Club?.Gender != Fm27Editor.Core.Offsets.Gender.Women)
-                .Select(p => new RelationTarget($"{p.DisplayName} ({p.ClubName})", p.Address)).ToList();
-            var chosen = await PickerDialog.Show<RelationTarget>(this, Loc.S("Compare with"), q => choices.Where(t => PickerSearch.Hit(q, t.Label)).Select(t => (t.Label, t)).ToList());
-            if (chosen is null) return;
-            compareWith = chosen.Address;
-            RenderEditor();
+            try
+            {
+                var choices = others.Where(p => p.Address != player.Address)
+                    .Select(p => new RelationTarget($"{p.DisplayName} ({p.ClubName})", p.Address)).ToList();
+                var chosen = await PickerDialog.Show<RelationTarget>(this, Loc.S("Compare with"), q => choices.Where(t => PickerSearch.Hit(q, t.Label)).Select(t => (t.Label, t)).ToList());
+                if (chosen is null) return;
+                compareWith = chosen.Address;
+                RenderEditor();
+            }
+            catch (Exception ex) { status.Text = UserMessage.For(ex); }
         };
 
         if (others.FirstOrDefault(p => p.Address == compareWith) is not { } other || other.Address == player.Address)
@@ -181,10 +184,10 @@ public sealed partial class MainWindow
             canvas.Children.Add(new Polygon { Points = Enumerable.Range(0, n).Select(i => At(i, radius * ring)).ToList(), Stroke = UiKit.BorderControl, StrokeThickness = 1, Fill = ring == 1.0 ? UiKit.SurfaceAlt : null });
         for (int i = 0; i < n; i++)
             canvas.Children.Add(new Line { StartPoint = new Point(cx, cy), EndPoint = At(i, radius), Stroke = UiKit.BorderSubtle, StrokeThickness = 1 });
-        foreach (var (p, color) in new[] { (b, "#F59E0B"), (a, "#22D3EE") })
+        foreach (var (p, color, fill) in new[] { (b, "#F59E0B", "#2EF59E0B"), (a, "#22D3EE", "#2E22D3EE") })
         {
             var pts = Enumerable.Range(0, n).Select(i => At(i, radius * RadarValue(p, RadarAxes[i].Attrs) / 20.0)).ToList();
-            canvas.Children.Add(new Polygon { Points = pts, Stroke = UiKit.Brush(color), StrokeThickness = 2, Fill = new SolidColorBrush(Color.Parse(color), 0.18) });
+            canvas.Children.Add(new Polygon { Points = pts, Stroke = UiKit.Brush(color), StrokeThickness = 2, Fill = UiKit.Brush(fill) });
             foreach (var pt in pts)
             {
                 var dot = new Ellipse { Width = 8, Height = 8, Fill = UiKit.Brush(color) };

@@ -17,7 +17,7 @@ public static class TacticalScout
             PlayerPosition.DefenderLeft or PlayerPosition.DefenderRight or PlayerPosition.WingBackLeft or PlayerPosition.WingBackRight => ["FB", "WB", "CWB", "IWB", "NFB"],
             PlayerPosition.Striker => ["AF", "P", "PF", "DLF", "CF", "TF", "TM", "FN", "F9", "T"],
             PlayerPosition.AttackingMidLeft or PlayerPosition.AttackingMidRight or PlayerPosition.MidfielderLeft or PlayerPosition.MidfielderRight => ["W", "IW", "IF", "WM", "DW", "WP", "WTM", "AP", "RMD"],
-            PlayerPosition.DefensiveMidfielder => ["DM", "DLP", "BWM", "HB", "A", "REG", "SV", "RPM"],
+            PlayerPosition.DefensiveMidfielder => ["DM", "DLP", "BWM", "HB", "A", "RGA", "VOL", "RPM"],
             PlayerPosition.AttackingMidCentral => ["AM", "AP", "SS", "T", "EG"],
             _ => ["CM", "DLP", "BWM", "BBM", "AP", "MEZ", "CAR", "RPM"],
         };
@@ -74,7 +74,7 @@ public static class TacticalScout
         double increase = Math.Max(0, player.PotentialAbility - baseline) / 12.0;
         foreach (var a in relevant) values[a] = Math.Clamp((int)Math.Round(original[a] + increase), 1, 20);
         WonderkidGenerator.FitBudget(values, player.Positions, relevant, Math.Max(baseline, player.PotentialAbility), player);
-        return Copy(player, WonderkidGenerator.Raw(values, player), player.PotentialAbility);
+        return Copy(player, WonderkidGenerator.Raw(values, player), player.PotentialAbility, attributeScale: player.AttributeScale);
     }
 
     public static PlayerRecord Copy(PlayerRecord p, byte[] raw, int ca, ulong? moves = null, byte[]? positions = null, int? pa = null, int attributeScale = 5) => new()
@@ -103,4 +103,18 @@ public static class TacticalScout
         candidates.Where(p => p.Address != player.Address && p.Position(position) >= 15)
             .Select(p => new PlayerMatch(p, Similarity(player, p, role), Math.Abs(p.CurrentAbility - player.CurrentAbility)))
             .OrderByDescending(p => p.Similarity - p.AbilityGap * .35).Take(5).ToArray();
+
+    /// <summary>Picks the highest-scoring role at <paramref name="position"/> for <paramref name="player"/> under <paramref name="style"/>.</summary>
+    public static (RoleDefinition Role, ScoutRating Rating) BestRoleFor(PlayerRecord player, PlayerPosition position, TacticalStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var roles = RolesFor(position);
+        if (roles.Count == 0) roles = RoleScores.All;
+        return roles
+            .Select(role => (Role: role, Rating: Rate(player, role, position, style)))
+            .OrderByDescending(x => x.Rating.Score)
+            .ThenByDescending(x => x.Rating.RoleScore)
+            .ThenBy(x => x.Role.Code, StringComparer.Ordinal)
+            .First();
+    }
 }

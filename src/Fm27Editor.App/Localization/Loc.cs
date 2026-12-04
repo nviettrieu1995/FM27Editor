@@ -1,6 +1,8 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Fm27Editor.Core.Settings;
 
 namespace Fm27Editor.App;
@@ -77,9 +79,20 @@ public static partial class Loc
     /// <summary>Keeps a control property synced with language changes while attached to the visual tree.</summary>
     public static T Bind<T>(T control, Action apply) where T : Visual
     {
+        void Sync()
+        {
+            if (Dispatcher.UIThread.CheckAccess()) apply();
+            else Dispatcher.UIThread.Post(apply);
+        }
         apply();
-        control.AttachedToVisualTree += (_, _) => { apply(); LanguageSetting.Changed += apply; };
-        control.DetachedFromVisualTree += (_, _) => LanguageSetting.Changed -= apply;
+        if (control.GetVisualRoot() is not null) LanguageSetting.Changed += Sync;
+        control.AttachedToVisualTree += (_, _) =>
+        {
+            apply();
+            LanguageSetting.Changed -= Sync;
+            LanguageSetting.Changed += Sync;
+        };
+        control.DetachedFromVisualTree += (_, _) => LanguageSetting.Changed -= Sync;
         return control;
     }
 

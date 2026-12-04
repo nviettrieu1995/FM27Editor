@@ -10,6 +10,9 @@ public sealed partial class MainWindow
 {
     static readonly ContractType[] OfferContractTypes = [ContractType.PartTime, ContractType.FullTime, ContractType.Amateur, ContractType.Youth, ContractType.NonContract];
 
+    static bool SameWholeNumber(string? text, int original) =>
+        int.TryParse(text?.Trim(), System.Globalization.NumberStyles.AllowThousands, Inv, out var parsed) && parsed == original;
+
     /// <summary>FMRTE's Contract Details box for an offered contract: Type, Wages, Started, Expires, On Rolling Contract.</summary>
     sealed class OfferContractEditor
     {
@@ -18,7 +21,7 @@ public sealed partial class MainWindow
         public required TextBox Wages, Started, Expires;
         public required CheckBox Rolling;
 
-        public bool Changed() => Wages.Text != Contract.Wage.ToString("N0", Inv) || Started.Text != D(Contract.Started) || Expires.Text != D(Contract.Expires)
+        public bool Changed() => !SameWholeNumber(Wages.Text, Contract.Wage) || Started.Text != D(Contract.Started) || Expires.Text != D(Contract.Expires)
             || Rolling.IsChecked != Contract.Rolling || Type.SelectedIndex != Array.IndexOf(OfferContractTypes, (ContractType)Contract.Type);
 
         public OfferContractFields? Parse()
@@ -256,7 +259,7 @@ public sealed partial class MainWindow
         var fees = new List<(TransferProposal Proposal, TextBox Fee)>();
         var editors = new List<OfferContractEditor>();
         void Refresh() => save.IsEnabled =
-            fees.Any(f => f.Fee.Text != f.Proposal.Value.ToString("N0", Inv)) || editors.Any(e => e.Changed());
+            fees.Any(f => !SameWholeNumber(f.Fee.Text, f.Proposal.Value)) || editors.Any(e => e.Changed());
 
         foreach (var p in proposals)
         {
@@ -360,30 +363,79 @@ public sealed partial class MainWindow
     Control ContractTabs(PlayerRecord player)
     {
         var session = backend.Session;
+        var data = backend.Data;
+        int currentGeneration = generation;
         var contractContent = ContractPanel(player);
         var host = new ContentControl { Content = contractContent };
+        bool disposed = false;
+        host.DetachedFromVisualTree += (_, _) => disposed = true;
         // The loan and future-contract tabs need the offer map, and resolving it is a heap scan (about ten seconds on the
         // first use). Opening Contract must not wait for it: show the contract at once and add the extra tabs when the
         // background read finds a loan or a future contract.
         _ = Task.Run(() =>
         {
+            var errors = new List<string>();
             CurrentLoanInspection? loan = null;
-            try { loan = session.ReadCurrentLoan(player); } catch { }
+            try { loan = session.ReadCurrentLoan(player); }
+            catch (Exception ex) { errors.Add(UserMessage.For(ex)); }
             bool onLoan = loan is { Status: CurrentLoanStatus.Present };
 
             ulong future = 0;
-            if (session.Profile.FutureTransfers is not null && session.Profile.Proposals is not null && HasOfferIds(player))
+            try
             {
-                var contracts = session.FutureTransfers.OfferContracts(player);
-                future = session.FutureTransfers.Read(player, session.Proposals.Read(player))
-                    .Select(t => contracts.GetValueOrDefault(t.Offer.Id)).FirstOrDefault(c => c is { Loan: false })?.Address ?? 0;
+                if (session.Profile.FutureTransfers is not null && session.Profile.Proposals is not null && HasOfferIds(player))
+                {
+                    var contracts = session.FutureTransfers.OfferContracts(player);
+                    future = session.FutureTransfers.Read(player, session.Proposals.Read(player))
+                        .Select(t => contracts.GetValueOrDefault(t.Offer.Id)).FirstOrDefault(c => c is { Loan: false })?.Address ?? 0;
+                }
             }
-            return (loan, onLoan, future);
+            catch (Exception ex) { errors.Add(UserMessage.For(ex)); }
+            return (loan, onLoan, future, errors);
         }).ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (t.IsFaulted || TopLevel.GetTopLevel(host) is null) return;
-            var (loan, onLoan, future) = t.Result;
-            if (!onLoan && future == 0) return;
+            if (disposed || generation != currentGeneration || !ReferenceEquals(backend.Data, data)
+                || backend.State.Status != ConnectionStatus.Connected
+                || TopLevel.GetTopLevel(host) is null
+                || (selected is { } current && current.Address != player.Address))
+                return;
+            if (t.IsCanceled) return;
+
+            if (t.IsFaulted)
+            {
+                string message = Loc.F("Contract tabs could not be loaded: {0}", UserMessage.For(t.Exception!.GetBaseException()));
+                status.Text = message;
+                host.Content = null;
+                host.Content = new StackPanel
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        new TextBlock { Text = message, Foreground = Brush("#F87171"), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                        contractContent,
+                    },
+                };
+                return;
+            }
+
+            var (loan, onLoan, future, errors) = t.Result;
+            Control? errorBanner = null;
+            if (errors.Count > 0)
+            {
+                string message = Loc.F("Contract tabs could not be fully loaded: {0}", string.Join("; ", errors));
+                status.Text = message;
+                errorBanner = new TextBlock { Text = message, Foreground = Brush("#F87171"), TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+            }
+
+            if (!onLoan && future == 0)
+            {
+                if (errorBanner is not null)
+                {
+                    host.Content = null;
+                    host.Content = new StackPanel { Spacing = 8, Children = { errorBanner, contractContent } };
+                }
+                return;
+            }
 
             var pages = new List<(string Title, Control Content)>();
             if (onLoan && loan is not null)
@@ -395,7 +447,8 @@ public sealed partial class MainWindow
             if (future != 0)
                 pages.Add(("Future Contract", ContractPanel(player, future)));
 
-            host.Content = UiKit.OptionTabs(pages);
+            var tabs = UiKit.OptionTabs(pages, keepAlive: true);
+            host.Content = errorBanner is null ? tabs : new StackPanel { Spacing = 8, Children = { errorBanner, tabs } };
         }));
         return host;
     }
@@ -420,9 +473,10 @@ public sealed partial class MainWindow
     bool HasFutureTransfer(PlayerRecord player)
     {
         var session = backend.Session;
-        if (session.Profile.FutureTransfers is null || session.Profile.Proposals is not { } p) return false;
+        if (session.Profile.FutureTransfers is null || session.Profile.Proposals is null) return false;
         if (!HasOfferIds(player) || !session.Proposals.HasCachedOffers) return false;
-        return FutureTransferPanel(player) is not null;
+        var proposals = session.Proposals.Read(player);
+        return session.FutureTransfers.Read(player, proposals).Count > 0;
     }
 
     /// <summary>FMRTE 27's Future Transfer tab: the agreed transfer date, fee and offered contract of a Confirmed offer.</summary>
@@ -439,7 +493,7 @@ public sealed partial class MainWindow
         var save = new Button { IsVisible = false, Content = Loc.S("Save changes"), IsEnabled = false, Classes = { "accent" } };
         var rowsOf = new List<(FutureTransfer Transfer, TextBox Date, TextBox Fee, OfferContractEditor? Contract)>();
         void Refresh() => save.IsEnabled = rowsOf.Any(r => r.Date.Text != D(r.Transfer.Date)
-            || r.Fee.Text != r.Transfer.Offer.Value.ToString("N0", Inv) || r.Contract?.Changed() == true);
+            || !SameWholeNumber(r.Fee.Text, r.Transfer.Offer.Value) || r.Contract?.Changed() == true);
         foreach (var t in transfers)
         {
             var date = new DateBox { Width = 130, Text = D(t.Date) };
